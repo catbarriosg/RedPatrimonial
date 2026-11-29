@@ -97,7 +97,7 @@ public class DataLoader implements CommandLineRunner {
         dto.setTipo(TipoRuta.OFICIAL);
         dto.setDistanciaKm(km);
         dto.setParadas(paradas);
-        return rutaService.crear(dto);
+        return rutaService.crearConTiemposDados(dto);
     }
 
     private void agregarDisponibilidad(long idGuia, int dia, int desde, int hasta) {
