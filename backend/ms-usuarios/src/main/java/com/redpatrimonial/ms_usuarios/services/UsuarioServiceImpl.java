@@ -11,6 +11,7 @@ import com.redpatrimonial.ms_usuarios.models.Rol;
 import com.redpatrimonial.ms_usuarios.models.Usuario;
 import com.redpatrimonial.ms_usuarios.repositories.RolRepository;
 import com.redpatrimonial.ms_usuarios.repositories.UsuarioRepository;
+import com.redpatrimonial.ms_usuarios.security.JwtUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,6 +33,9 @@ public class UsuarioServiceImpl implements UsuarioService {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private JwtUtil jwtUtil;
 
     @Override
     public List<Rol> obtenerRoles() {
@@ -106,6 +110,8 @@ public class UsuarioServiceImpl implements UsuarioService {
         }
 
         log.info("[UsuarioService] Inicio de sesión de {} ({})", usuario.getEmail(), usuario.getRol().getNombre());
-        return new SesionDTO(usuario.getId(), usuario.getNombre(), usuario.getEmail(), usuario.getRol().getNombre());
+        String rol = usuario.getRol().getNombre();
+        String token = jwtUtil.generar(usuario.getId(), rol);
+        return new SesionDTO(usuario.getId(), usuario.getNombre(), usuario.getEmail(), rol, token);
     }
 }

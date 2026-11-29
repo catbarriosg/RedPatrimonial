@@ -8,6 +8,7 @@ import com.redpatrimonial.ms_usuarios.models.Rol;
 import com.redpatrimonial.ms_usuarios.models.Usuario;
 import com.redpatrimonial.ms_usuarios.repositories.RolRepository;
 import com.redpatrimonial.ms_usuarios.repositories.UsuarioRepository;
+import com.redpatrimonial.ms_usuarios.security.JwtUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -41,6 +42,7 @@ class UsuarioServiceImplTest {
     @BeforeEach
     void configurar() {
         ReflectionTestUtils.setField(service, "passwordEncoder", encoder);
+        ReflectionTestUtils.setField(service, "jwtUtil", new JwtUtil("secreto-de-pruebas-con-al-menos-32-caracteres", 8));
     }
 
     private Usuario usuario(boolean activo) {
