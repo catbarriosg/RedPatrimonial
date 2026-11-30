@@ -15,3 +15,9 @@
 # y se comparan con textos del backend ("PENDIENTE", "ABIERTO"...), así que sus nombres no pueden cambiar.
 -keep class com.example.redpatrimonial.model.** { *; }
 -keepclassmembers enum com.example.redpatrimonial.model.** { *; }
+
+# ML Kit (lector de QR): sus "Registrar" se crean por reflexión a partir de los nombres del manifest,
+# con el constructor sin parámetros. Sin esta regla R8 lo elimina y el escaneo falla en release
+# ("Could not instantiate com.google.mlkit...Registrar").
+-keep class * implements com.google.firebase.components.ComponentRegistrar { <init>(); }
+-keep class com.google.mlkit.**.*Registrar { <init>(); }
