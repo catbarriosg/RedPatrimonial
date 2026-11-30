@@ -2,7 +2,9 @@ package com.example.redpatrimonial.dao
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import com.example.redpatrimonial.model.DisponibilidadGuia
 import com.example.redpatrimonial.model.EstadoSolicitud
 import com.example.redpatrimonial.model.SalidaPedagogica
@@ -15,6 +17,65 @@ import kotlinx.coroutines.flow.Flow
  */
 @Dao
 interface VisitaDao {
+
+    // ---- Caché del servidor (ms-rutas) ----
+    // Cada pantalla descarga solo su parte (las salidas de un docente, las solicitudes de un recinto, etc.).
+    // Sincronizar = guardar lo recibido con el id del servidor (REPLACE) y borrar de esa parte
+    // lo que ya no está en el servidor. NOT IN (:ids) con lista vacía borra toda la parte.
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun salidaGuardarTodas(salidas: List<SalidaPedagogica>)
+
+    @Query("DELETE FROM salidas_pedagogicas WHERE idDocente = :idDocente AND id NOT IN (:idsVigentes)")
+    suspend fun salidaBorrarAusentes(idDocente: Int, idsVigentes: List<Int>)
+
+    @Transaction
+    suspend fun salidaSincronizarDocente(idDocente: Int, salidas: List<SalidaPedagogica>) {
+        salidaBorrarAusentes(idDocente, salidas.map { it.id })
+        salidaGuardarTodas(salidas)
+    }
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun solicitudGuardarTodas(solicitudes: List<SolicitudGuia>)
+
+    @Query("DELETE FROM solicitudes_guia WHERE idDocente = :idDocente AND id NOT IN (:idsVigentes)")
+    suspend fun solicitudBorrarAusentesDocente(idDocente: Int, idsVigentes: List<Int>)
+
+    @Query("DELETE FROM solicitudes_guia WHERE idRecinto = :idRecinto AND id NOT IN (:idsVigentes)")
+    suspend fun solicitudBorrarAusentesRecinto(idRecinto: Int, idsVigentes: List<Int>)
+
+    @Query("DELETE FROM solicitudes_guia WHERE idGuia = :idGuia AND id NOT IN (:idsVigentes)")
+    suspend fun solicitudBorrarAusentesGuia(idGuia: Int, idsVigentes: List<Int>)
+
+    @Transaction
+    suspend fun solicitudSincronizarDocente(idDocente: Int, solicitudes: List<SolicitudGuia>) {
+        solicitudBorrarAusentesDocente(idDocente, solicitudes.map { it.id })
+        solicitudGuardarTodas(solicitudes)
+    }
+
+    @Transaction
+    suspend fun solicitudSincronizarRecinto(idRecinto: Int, solicitudes: List<SolicitudGuia>) {
+        solicitudBorrarAusentesRecinto(idRecinto, solicitudes.map { it.id })
+        solicitudGuardarTodas(solicitudes)
+    }
+
+    @Transaction
+    suspend fun solicitudSincronizarGuia(idGuia: Int, solicitudes: List<SolicitudGuia>) {
+        solicitudBorrarAusentesGuia(idGuia, solicitudes.map { it.id })
+        solicitudGuardarTodas(solicitudes)
+    }
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun disponibilidadGuardarTodas(bloques: List<DisponibilidadGuia>)
+
+    @Query("DELETE FROM disponibilidad_guia WHERE idGuia = :idGuia AND id NOT IN (:idsVigentes)")
+    suspend fun disponibilidadBorrarAusentes(idGuia: Int, idsVigentes: List<Int>)
+
+    @Transaction
+    suspend fun disponibilidadSincronizar(idGuia: Int, bloques: List<DisponibilidadGuia>) {
+        disponibilidadBorrarAusentes(idGuia, bloques.map { it.id })
+        disponibilidadGuardarTodas(bloques)
+    }
 
     /**
      * Guarda una salida pedagógica y devuelve su id, que necesita la solicitud de guía.

@@ -6,10 +6,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.redpatrimonial.database.DatabaseProvider
 import com.example.redpatrimonial.model.ParadaRuta
 import com.example.redpatrimonial.model.Recinto
 import com.example.redpatrimonial.model.Ruta
+import com.example.redpatrimonial.network.mensajeParaUsuario
 import com.example.redpatrimonial.repository.RecintoRepository
 import com.example.redpatrimonial.repository.RutaRepository
 import com.example.redpatrimonial.repository.VisitaRepository
@@ -35,10 +35,33 @@ data class RutaConParadas(
  */
 class RutasViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val baseDatos = DatabaseProvider.obtenerBaseDatos(application)
-    private val rutaRepository = RutaRepository(baseDatos.rutaDao())
+    private val rutaRepository = RutaRepository.crear(application)
     private val recintoRepository = RecintoRepository.crear(application)
-    private val visitaRepository = VisitaRepository(baseDatos.visitaDao())
+    private val visitaRepository = VisitaRepository.crear(application)
+
+    // true si no se pudo actualizar desde el servidor: se muestran las rutas guardadas en Room
+    var avisoSinConexion by mutableStateOf(false)
+        private set
+
+    // Error al eliminar una ruta (sin red, sin sesión, etc.)
+    var mensajeError by mutableStateOf<String?>(null)
+        private set
+
+    init {
+        refrescar()
+    }
+
+    /**
+     * Pide a ms-rutas las rutas oficiales (y las del usuario con sesión) y a ms-recintos los recintos
+     * de las paradas. forzar = true salta la espera de un minuto entre descargas.
+     */
+    fun refrescar(forzar: Boolean = false) {
+        viewModelScope.launch {
+            val recintos = recintoRepository.refrescar(forzar)
+            val rutas = rutaRepository.refrescar(forzar)
+            avisoSinConexion = recintos.isFailure || rutas.isFailure
+        }
+    }
 
     val rutasOficiales: StateFlow<List<RutaConParadas>> =
         combine(
@@ -107,11 +130,15 @@ class RutasViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Elimina una ruta personalizada o una ruta oficial.
+     * Elimina una ruta personalizada o una ruta oficial. Las del servidor se borran primero en ms-rutas;
+     * si falla, la ruta sigue en la lista y mensajeError explica por qué.
      */
-    fun eliminar(idRuta: Int) {
+    fun eliminar(idRuta: Int, onExito: () -> Unit = {}) {
+        mensajeError = null
         viewModelScope.launch {
             rutaRepository.eliminar(idRuta)
+                .onSuccess { onExito() }
+                .onFailure { mensajeError = it.mensajeParaUsuario() }
         }
     }
 }

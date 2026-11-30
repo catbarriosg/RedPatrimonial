@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.redpatrimonial.navigation.Routes
+import com.example.redpatrimonial.ui.components.AvisoSinConexion
 import com.example.redpatrimonial.ui.components.Encabezado
 import com.example.redpatrimonial.ui.components.ImagenPlaceholder
 import com.example.redpatrimonial.ui.components.MensajeVacio
@@ -54,6 +55,10 @@ fun RutasScreen(
             titulo = "Rutas sugeridas",
             subtitulo = "Circuitos temáticos diseñados para recorrer a pie",
             onVolver = if (idRecinto != null) ({ navController.popBackStack() }) else null
+        )
+        AvisoSinConexion(
+            visible = rutasViewModel.avisoSinConexion,
+            onReintentar = { rutasViewModel.refrescar(forzar = true) }
         )
 
         LazyColumn(

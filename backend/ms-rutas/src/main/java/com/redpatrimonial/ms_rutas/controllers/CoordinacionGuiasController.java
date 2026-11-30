@@ -2,6 +2,7 @@ package com.redpatrimonial.ms_rutas.controllers;
 
 import com.redpatrimonial.ms_rutas.dtos.AsignacionDTO;
 import com.redpatrimonial.ms_rutas.dtos.RespuestaDTO;
+import com.redpatrimonial.ms_rutas.dtos.SolicitudResumenDTO;
 import com.redpatrimonial.ms_rutas.enums.EstadoSolicitud;
 import com.redpatrimonial.ms_rutas.models.AsignacionRecorrido;
 import com.redpatrimonial.ms_rutas.models.DisponibilidadGuia;
@@ -37,6 +38,15 @@ public class CoordinacionGuiasController {
             @RequestParam(required = false) Long idRecinto,
             @RequestParam(required = false) EstadoSolicitud estado) {
         return ResponseEntity.ok(service.listarSolicitudes(idDocente, idRecinto, estado));
+    }
+
+    @GetMapping("/solicitudes/resumen")
+    @Operation(summary = "Solicitudes con el estado de su asignación (para la app): por docente, recinto o guía")
+    public ResponseEntity<List<SolicitudResumenDTO>> resumen(
+            @RequestParam(required = false) Long idDocente,
+            @RequestParam(required = false) Long idRecinto,
+            @RequestParam(required = false) Long idGuia) {
+        return ResponseEntity.ok(service.listarResumen(idDocente, idRecinto, idGuia));
     }
 
     @GetMapping("/solicitudes/{id}")

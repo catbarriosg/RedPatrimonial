@@ -47,7 +47,10 @@ Estado verificado: Spring Boot 3.5.14 en los 3 servicios (puertos 8081 recintos 
 ### Etapa 6 – Rutas, salidas, solicitudes y visitas
 - `RutasApi.kt` + DTOs (`duracionTotalMin→duracionMin`, paradas anidadas ↔ `paradas_ruta` según el orden en la lista, `LocalDateTime↔Long`).
 - `RutaRepository`/`VisitaRepository(dao, api)` + `refrescar()`; ajustar sus ViewModels.
-- Visitas QR: quedan locales (no hay endpoint) y se documenta.
+- Rutas: las del servidor usan su id (positivo); las que crea un visitante sin sesión quedan solo en el teléfono con id negativo y refrescar no las borra. Con sesión, las rutas nuevas se crean en ms-rutas (que calcula la distancia real con ms-recintos).
+- Salidas, solicitudes, asignaciones y disponibilidad: escrituras primero en ms-rutas, luego Room; cada panel sincroniza su parte (docente, recinto o guía).
+- Backend: nuevo `GET /api/solicitudes/resumen` en ms-rutas, que entrega cada solicitud con el estado combinado de su asignación (PENDIENTE, ASIGNADA, ACEPTADA, RECHAZADA) y el guía.
+- Visitas QR: quedan locales (el backend no tiene ese recurso).
 
 ### Etapa 7 – Mapa real + GPS
 - osmdroid en `AndroidView`, con `Configuration.getInstance().userAgentValue = BuildConfig.APPLICATION_ID`.

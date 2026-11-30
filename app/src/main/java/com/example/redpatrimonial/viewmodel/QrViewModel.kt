@@ -6,7 +6,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.redpatrimonial.database.DatabaseProvider
 import com.example.redpatrimonial.model.Recinto
 import com.example.redpatrimonial.model.VisitaQr
 import com.example.redpatrimonial.repository.RecintoRepository
@@ -25,9 +24,8 @@ import kotlinx.coroutines.launch
  */
 class QrViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val baseDatos = DatabaseProvider.obtenerBaseDatos(application)
     private val recintoRepository = RecintoRepository.crear(application)
-    private val visitaRepository = VisitaRepository(baseDatos.visitaDao())
+    private val visitaRepository = VisitaRepository.crear(application)
 
     val recintos: StateFlow<List<Recinto>> =
         recintoRepository.listar().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
