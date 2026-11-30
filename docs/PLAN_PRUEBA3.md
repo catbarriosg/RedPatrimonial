@@ -53,7 +53,7 @@ Estado verificado: Spring Boot 3.5.14 en los 3 servicios (puertos 8081 recintos 
 - Visitas QR: quedan locales (el backend no tiene ese recurso).
 
 ### Etapa 7 – Mapa real + GPS
-- osmdroid en `AndroidView`, con `Configuration.getInstance().userAgentValue = BuildConfig.APPLICATION_ID`.
+- osmdroid en `AndroidView` con mosaicos de **MapTiler** (cuenta gratuita; key en `local.properties` como `mapa.apikey`, fuera del repo). Los servidores de OpenStreetMap (`tile.openstreetmap.org`) bloquean la app y CARTO ahora exige key; sin key se usa OSM como respaldo.
 - Reescribir `view/HomeScreen.kt`: marcadores desde `MapaViewModel`, tarjeta inferior y marcador "Tú".
 - `util/UbicacionProvider.kt` (play-services-location + permiso en runtime, `StateFlow`, fallback a la Plaza de Armas).
 - `CalculadoraTiempos.distanciaDesdeUsuarioKm(lat, lon, origenLat = LATITUD_SIMULADA, origenLon = LONGITUD_SIMULADA)`.

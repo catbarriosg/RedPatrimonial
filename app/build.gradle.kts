@@ -16,6 +16,9 @@ val propiedadesLocales = Properties().apply {
 }
 val hostDebug: String = propiedadesLocales.getProperty("api.host.debug", "10.0.2.2")
 val hostRelease: String = propiedadesLocales.getProperty("api.host.release", "10.0.2.2")
+// API key de MapTiler para los mosaicos del mapa (cuenta gratuita en maptiler.com). No se sube al repo:
+//   mapa.apikey=TU_KEY
+val mapaApiKey: String = propiedadesLocales.getProperty("mapa.apikey", "")
 
 // Las tres URLs base de los microservicios, como constantes de BuildConfig
 fun com.android.build.api.dsl.ApplicationBuildType.urlsBackend(host: String) {
@@ -38,6 +41,7 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "MAPA_API_KEY", "\"$mapaApiKey\"")
     }
 
     buildTypes {
@@ -157,4 +161,8 @@ dependencies {
 
     // Guarda el token y los datos de la sesión entre aperturas de la app
     implementation(libs.androidx.datastore.preferences)
+
+    // Mapa real con OpenStreetMap (no necesita API key) y ubicación GPS del usuario
+    implementation(libs.osmdroid.android)
+    implementation(libs.play.services.location)
 }

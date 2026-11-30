@@ -47,4 +47,20 @@ class CalculadoraTiemposTest {
         assertEquals("2 h", CalculadoraTiempos.formatearDuracion(120))
         assertEquals("1 h 31 min", CalculadoraTiempos.formatearDuracion(91))
     }
+
+    @Test
+    fun laDistanciaDesdeElUsuarioUsaLaUbicacionGpsSiSeEntrega() {
+        val sanFranciscoLat = -33.4440
+        val sanFranciscoLng = -70.6476
+        // Sin origen: desde la Plaza de Armas (comportamiento anterior)
+        val desdePlaza = CalculadoraTiempos.distanciaDesdeUsuarioKm(sanFranciscoLat, sanFranciscoLng)
+        assertEquals(
+            CalculadoraTiempos.distanciaKm(
+                CalculadoraTiempos.LATITUD_SIMULADA, CalculadoraTiempos.LONGITUD_SIMULADA, sanFranciscoLat, sanFranciscoLng
+            ),
+            desdePlaza, 0.0
+        )
+        // Con origen en el mismo recinto: distancia cero
+        assertEquals(0.0, CalculadoraTiempos.distanciaDesdeUsuarioKm(sanFranciscoLat, sanFranciscoLng, sanFranciscoLat, sanFranciscoLng), 1e-9)
+    }
 }

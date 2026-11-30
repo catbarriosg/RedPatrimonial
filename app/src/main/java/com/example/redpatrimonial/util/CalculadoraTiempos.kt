@@ -22,11 +22,11 @@ data class ResumenRecorrido(
 /**
  * Calcula distancias y tiempos de un recorrido a pie sin depender de internet (CU-10).
  * Es un object porque no guarda estado: solo agrupa funciones y constantes.
- * Mientras no se use el GPS (Prueba 3), la ubicación del usuario se simula en la Plaza de Armas.
+ * La ubicación del usuario viene del GPS (UbicacionProvider); sin GPS se usa la Plaza de Armas.
  */
 object CalculadoraTiempos {
 
-    // Ubicación simulada del usuario mientras no se usa el GPS: Plaza de Armas
+    // Ubicación por defecto del usuario cuando no hay GPS ni permiso: Plaza de Armas
     const val LATITUD_SIMULADA = -33.4378
     const val LONGITUD_SIMULADA = -70.6504
 
@@ -52,10 +52,17 @@ object CalculadoraTiempos {
     }
 
     /**
-     * Distancia desde la ubicación simulada del usuario hasta un punto. La usan Eventos y el mapa.
+     * Distancia desde el usuario hasta un punto. La usan Eventos y el mapa.
+     * El origen es la ubicación GPS (UbicacionProvider); si no se indica, se usa la Plaza de Armas.
+     * Los valores por defecto hacen que las llamadas antiguas sigan funcionando igual.
      */
-    fun distanciaDesdeUsuarioKm(latitud: Double, longitud: Double): Double {
-        return distanciaKm(LATITUD_SIMULADA, LONGITUD_SIMULADA, latitud, longitud)
+    fun distanciaDesdeUsuarioKm(
+        latitud: Double,
+        longitud: Double,
+        origenLatitud: Double = LATITUD_SIMULADA,
+        origenLongitud: Double = LONGITUD_SIMULADA
+    ): Double {
+        return distanciaKm(origenLatitud, origenLongitud, latitud, longitud)
     }
 
     /**
