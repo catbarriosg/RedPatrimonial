@@ -1,7 +1,7 @@
 # Plan Prueba 3 – Red Patrimonial (1 persona, desarrollo por etapas)
 
 ## Contexto
-La versión anterior de este plan repartía el trabajo entre 2 personas (A/B). Ahora lo hace una sola persona, así que se quitan la "Fase 0 contrato" y la coordinación, y se ordena por dependencias reales: primero el backend con seguridad (para tener algo contra qué probar), después la red de la app, luego el login, el mapa y al final el release. Se incorporan las correcciones de la revisión: cleartext en release, lista explícita de GETs públicos, dependencia jjwt, `TokenStore` síncrono, evento de 401, caché por reemplazo, login offline de solo lectura, `JWT_SECRET` en los tests y user-agent de osmdroid.
+La versión anterior de este plan repartía el trabajo entre 2 personas (A/B). Ahora lo hace una sola persona, así que se quitan la "Fase 0 contrato" y la coordinación, y se ordena por dependencias reales: primero el backend con seguridad (para tener algo contra qué probar), después la red de la app, luego el login, las rutas y al final el release. Se incorporan las correcciones de la revisión: cleartext en release, lista explícita de GETs públicos, dependencia jjwt, `TokenStore` síncrono, evento de 401, caché por reemplazo, login offline de solo lectura, `JWT_SECRET` en los tests. El mapa se mantiene como está (dibujado en `HomeScreen`); no forma parte de este plan.
 
 Estado verificado: Spring Boot 3.5.14 en los 3 servicios (puertos 8081 recintos / 8082 usuarios / 8083 rutas). En la app no hay Retrofit, DataStore, mapas, location ni permiso `INTERNET`. `SesionViewModel` vive solo en memoria. Room usa `fallbackToDestructiveMigration(true)` (`database/DatabaseProvider.kt:41`). No hay recurso de visitas en el backend.
 
@@ -28,7 +28,7 @@ Estado verificado: Spring Boot 3.5.14 en los 3 servicios (puertos 8081 recintos 
 ### Etapa 3 – Base de red en la app
 - `libs.versions.toml` + `app/build.gradle.kts`: Retrofit, Gson converter, OkHttp + logging, DataStore. `buildConfig = true`. Se quita el `core-ktx` duplicado.
 - Base URLs por `buildTypes` (`BuildConfig.URL_RECINTOS/USUARIOS/RUTAS`): hosts en `local.properties` con `api.host.debug` (por defecto `10.0.2.2`) y `api.host.release`.
-- Manifest: `INTERNET`, `ACCESS_FINE/COARSE_LOCATION` y `networkSecurityConfig`. El XML lo genera Gradle por variante (`GenerarConfigRedTask`): HTTP solo hacia los hosts configurados. El token se excluye de los respaldos.
+- Manifest: `INTERNET` y `networkSecurityConfig`. El XML lo genera Gradle por variante (`GenerarConfigRedTask`): HTTP solo hacia los hosts configurados. El token se excluye de los respaldos.
 - `network/ApiClient.kt`, `network/TokenStore.kt` (DataStore + caché en memoria `@Volatile`, con `token()`, `guardar()`, `borrar()`), `network/AuthInterceptor.kt` (agrega el header y, ante un 401, emite en `SesionEvents.expirada: SharedFlow<Unit>`).
 
 ### Etapa 4 – Recintos/eventos desde la API
@@ -52,14 +52,8 @@ Estado verificado: Spring Boot 3.5.14 en los 3 servicios (puertos 8081 recintos 
 - Backend: nuevo `GET /api/solicitudes/resumen` en ms-rutas, que entrega cada solicitud con el estado combinado de su asignación (PENDIENTE, ASIGNADA, ACEPTADA, RECHAZADA) y el guía.
 - Visitas QR: quedan locales (el backend no tiene ese recurso).
 
-### Etapa 7 – Mapa real + GPS
-- osmdroid en `AndroidView`, con `Configuration.getInstance().userAgentValue = BuildConfig.APPLICATION_ID`.
-- Reescribir `view/HomeScreen.kt`: marcadores desde `MapaViewModel`, tarjeta inferior y marcador "Tú".
-- `util/UbicacionProvider.kt` (play-services-location + permiso en runtime, `StateFlow`, fallback a la Plaza de Armas).
-- `CalculadoraTiempos.distanciaDesdeUsuarioKm(lat, lon, origenLat = LATITUD_SIMULADA, origenLon = LONGITUD_SIMULADA)`.
-
-### Etapa 8 – APK release firmado
-- Keystore fuera del repo; agregar `*.jks` y `keystore.properties` al `.gitignore`. `signingConfigs.release`, minify y reglas keep (Retrofit/Gson/DTOs/Room/osmdroid) en `app/src/main/keepRules/rules.keep`.
+### Etapa 7 – APK release firmado
+- Keystore fuera del repo; agregar `*.jks` y `keystore.properties` al `.gitignore`. `signingConfigs.release`, minify y reglas keep (Retrofit/Gson/DTOs/Room) en `app/src/main/keepRules/rules.keep`.
 - Generar `app-release.apk`, probarlo en un dispositivo y documentarlo en el README. Para depurar en un dispositivo físico: `adb reverse tcp:808X tcp:808X`.
 
 ## Forma de trabajo
@@ -68,7 +62,7 @@ Una etapa por vez, en orden: se compila y se prueba (`./mvnw test` o `./gradlew 
 ## Verificación final
 1. `./mvnw test` en `backend/` pasa.
 2. Swagger: login → token → POST protegido OK; sin token, 401. Crear una ruta y ver la distancia calculada.
-3. Emulador como visitante: mapa con recintos de la API + GPS (Extended controls → Location). Backend apagado → la caché sigue visible.
+3. Emulador como visitante: el mapa muestra los recintos traídos de la API. Backend apagado → la caché sigue visible.
 4. `encargado@demo.cl`/`1234` → cambiar el estado → se refleja en el backend. Reabrir la app → la sesión se mantiene.
 5. APK release en un dispositivo real.
 6. `./gradlew test` pasa.

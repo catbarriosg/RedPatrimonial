@@ -10,9 +10,6 @@
 
     <!-- Conexión con los microservicios del backend -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Ubicación GPS para el mapa y las distancias -->
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <application
         android:allowBackup="true"
