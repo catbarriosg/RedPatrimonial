@@ -7,6 +7,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -18,6 +19,7 @@ import com.example.redpatrimonial.navigation.Routes
 import com.example.redpatrimonial.ui.components.BotonPrincipal
 import com.example.redpatrimonial.ui.components.Encabezado
 import com.example.redpatrimonial.ui.theme.DoradoClaro
+import com.example.redpatrimonial.ui.theme.NaranjaAviso
 import com.example.redpatrimonial.ui.theme.RojoError
 import com.example.redpatrimonial.ui.theme.TextoSecundario
 import com.example.redpatrimonial.viewmodel.LoginViewModel
@@ -26,8 +28,10 @@ import com.example.redpatrimonial.viewmodel.SesionViewModel
 /**
  * CU-15: inicio de sesión.
  * - PasswordVisualTransformation oculta la contraseña con asteriscos.
- * - Al validar, guarda el usuario en SesionViewModel y navega al panel de su rol.
+ * - Al validar, guarda el usuario en SesionViewModel; con usuario presente (recién validado o restaurado
+ *   desde DataStore) navega al panel de su rol.
  *   popUpTo(LOGIN) { inclusive = true } quita el login del historial para que "atrás" no regrese aquí.
+ * - Muestra el aviso si se llegó aquí porque la sesión expiró (el backend respondió 401).
  * - La tarjeta de usuarios de prueba ayuda a la demostración; en una app real no existiría.
  */
 @Composable
@@ -36,12 +40,30 @@ fun LoginScreen(
     sesionViewModel: SesionViewModel,
     loginViewModel: LoginViewModel = viewModel()
 ){
+    // Sesión guardada de una apertura anterior: se va directo al panel del rol, sin pedir la contraseña
+    val usuarioGuardado = sesionViewModel.usuario
+    LaunchedEffect(usuarioGuardado, sesionViewModel.restaurando) {
+        if (!sesionViewModel.restaurando && usuarioGuardado != null) {
+            navController.navigate(Routes.panelSegunRol(usuarioGuardado.rol)) {
+                popUpTo(Routes.LOGIN) { inclusive = true }
+            }
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         Encabezado(
             titulo = "Iniciar sesión",
             subtitulo = "Para docentes, encargados de templo, guías y administradores",
             onVolver = { navController.popBackStack() }
         )
+
+        if (sesionViewModel.sesionExpirada) {
+            Text(
+                text = "Tu sesión expiró. Vuelve a iniciar sesión para continuar.",
+                color = NaranjaAviso,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+        }
 
         Column(
             modifier = Modifier
@@ -77,23 +99,18 @@ fun LoginScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            if (loginViewModel.textoVisible) {
-                Text(
-                    text = "Credenciales inválidas. Revisa el correo y la contraseña.",
-                    color = RojoError
-                )
+            loginViewModel.mensajeError?.let { mensaje ->
+                Text(text = mensaje, color = RojoError)
             }
 
             BotonPrincipal(
                 texto = if (loginViewModel.cargando) "Validando…" else "Ingresar",
                 enabled = !loginViewModel.cargando,
                 onClick = {
-                    loginViewModel.login { usuario ->
-                        sesionViewModel.iniciar(usuario)
-                        // Se reemplaza el login por el panel del rol para que "volver" no regrese aquí
-                        navController.navigate(Routes.panelSegunRol(usuario.rol)) {
-                            popUpTo(Routes.LOGIN) { inclusive = true }
-                        }
+                    loginViewModel.login { usuario, soloLectura ->
+                        // Al haber usuario, el LaunchedEffect de arriba navega al panel del rol
+                        // y quita el login del historial para que "volver" no regrese aquí
+                        sesionViewModel.iniciar(usuario, sinConexion = soloLectura)
                     }
                 }
             )

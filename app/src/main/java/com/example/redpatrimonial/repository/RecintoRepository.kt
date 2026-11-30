@@ -8,8 +8,15 @@ import com.example.redpatrimonial.model.EstadoApertura
 import com.example.redpatrimonial.model.HistorialEstado
 import com.example.redpatrimonial.model.Recinto
 import com.example.redpatrimonial.network.ApiClient
+import com.example.redpatrimonial.network.ErrorApp
+import com.example.redpatrimonial.network.TokenStore
 import com.example.redpatrimonial.network.api.RecintosApi
+import com.example.redpatrimonial.network.dto.AperturaApiDto
+import com.example.redpatrimonial.network.dto.CambioEstadoApiDto
+import com.example.redpatrimonial.network.dto.NuevaComunaDto
+import com.example.redpatrimonial.network.dto.RecintoEscrituraDto
 import com.example.redpatrimonial.network.dto.aEntidad
+import com.example.redpatrimonial.network.dto.horariosHaciaApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -25,7 +32,9 @@ import kotlinx.coroutines.sync.withLock
  */
 class RecintoRepository(
     private val recintoDao: RecintoDao,
-    private val api: RecintosApi
+    private val api: RecintosApi,
+    // Id del usuario con sesión (con token) o null; se pasa como función para leer siempre el valor actual
+    private val idUsuarioActual: () -> Int?
 ) {
     /**
      * Recintos activos (Flow que se actualiza solo).
@@ -75,25 +84,77 @@ class RecintoRepository(
         return recintoDao.recintoObtenerPorEncargado(idEncargado)
     }
 
+    // ---- Escrituras ----
+    // Primero se guardan en ms-recintos (con token) y, si el servidor acepta, se copian a Room.
+    // Si falla (sin red, sin sesión, sin permiso o datos inválidos) devuelven Result.failure y
+    // Room queda igual; el ViewModel muestra el mensaje con mensajeParaUsuario().
+
+    /** Id del usuario con sesión; sin token no se puede escribir en el servidor. */
+    private fun idConSesion(): Long =
+        idUsuarioActual()?.toLong() ?: throw ErrorApp("Para guardar cambios inicia sesión con conexión al servidor.")
+
     /**
-     * Registra un recinto nuevo (CU-24).
+     * El backend identifica comuna y tipo por id; la app los guarda por nombre.
+     * Si la comuna no existe y crearComuna es true (registro de nodo por el admin), se crea.
      */
-    suspend fun registrar(recinto: Recinto) {
-        recintoDao.recintoAlmacenar(recinto)
+    private suspend fun idsCatalogo(comuna: String, tipo: String, crearComuna: Boolean): Pair<Long, Long> {
+        val idComuna = api.listarComunas().firstOrNull { it.nombre.equals(comuna.trim(), ignoreCase = true) }?.id
+            ?: if (crearComuna) api.crearComuna(NuevaComunaDto(comuna.trim())).id else null
+        val idTipo = api.listarTiposRecinto().firstOrNull { it.nombre.equals(tipo.trim(), ignoreCase = true) }?.id
+        return Pair(
+            idComuna ?: throw ErrorApp("La comuna \"$comuna\" no existe en el servidor."),
+            idTipo ?: throw ErrorApp("El tipo \"$tipo\" no existe en el servidor.")
+        )
+    }
+
+    private fun Recinto.aEscritura(idComuna: Long, idTipo: Long, idAdmin: Long?) = RecintoEscrituraDto(
+        nombreOficial = nombre,
+        idComuna = idComuna,
+        idTipo = idTipo,
+        idEncargado = idEncargado?.toLong(),
+        idAdminRegistro = idAdmin,
+        direccion = direccion,
+        latitud = latitud,
+        longitud = longitud,
+        resenaHistorica = resenaHistorica,
+        categoria = categoria,
+        estilo = estilo,
+        siglo = siglo
+    )
+
+    /**
+     * Registra un recinto nuevo (CU-24, solo ADMIN). Room guarda el recinto con el id que asignó el servidor.
+     */
+    suspend fun registrar(recinto: Recinto): Result<Unit> = runCatching {
+        val idAdmin = idConSesion()
+        val (idComuna, idTipo) = idsCatalogo(recinto.comuna, recinto.tipo, crearComuna = true)
+        val creado = api.registrarRecinto(recinto.aEscritura(idComuna, idTipo, idAdmin))
+        // Aún no tiene horarios en el servidor: se conservan los textos del formulario ("Por definir")
+        recintoDao.recintoAlmacenar(creado.aEntidad(horarios = null, anterior = recinto))
     }
 
     /**
-     * Guarda los cambios de la ficha (CU-16).
+     * Guarda los cambios de la ficha (CU-16): datos del recinto y horario semanal.
+     * Los horarios deben venir validados con esHorarioValido ("HH:MM - HH:MM" o "Cerrado").
      */
-    suspend fun actualizar(recinto: Recinto) {
-        recintoDao.recintoActualizar(recinto)
+    suspend fun actualizar(recinto: Recinto): Result<Unit> = runCatching {
+        idConSesion()
+        val (idComuna, idTipo) = idsCatalogo(recinto.comuna, recinto.tipo, crearComuna = false)
+        val id = recinto.id.toLong()
+        val actualizado = api.actualizarRecinto(id, recinto.aEscritura(idComuna, idTipo, idAdmin = null))
+        val horarios = api.reemplazarHorarios(
+            id, horariosHaciaApi(recinto.horarioSemana, recinto.horarioSabado, recinto.horarioDomingo)
+        )
+        recintoDao.recintoActualizar(actualizado.aEntidad(horarios, anterior = recinto))
     }
 
     /**
      * CU-17: cambia el estado del recinto y deja registro en el historial.
-     * Agrupa dos operaciones del DAO en una sola acción del negocio; por eso esta lógica vive en el repositorio.
+     * El servidor guarda su propio historial; en Room se agrega la entrada para verla sin conexión.
      */
-    suspend fun cambiarEstado(recinto: Recinto, nuevoEstado: EstadoApertura) {
+    suspend fun cambiarEstado(recinto: Recinto, nuevoEstado: EstadoApertura): Result<Unit> = runCatching {
+        val idUsuario = idConSesion()
+        api.cambiarEstado(recinto.id.toLong(), CambioEstadoApiDto(nuevoEstado.name, idUsuario))
         recintoDao.recintoCambiarEstado(recinto.id, nuevoEstado)
         recintoDao.historialAlmacenar(
             HistorialEstado(
@@ -114,7 +175,12 @@ class RecintoRepository(
     /**
      * Guarda una apertura especial (CU-18).
      */
-    suspend fun programarApertura(apertura: AperturaEspecial) {
+    suspend fun programarApertura(apertura: AperturaEspecial): Result<Unit> = runCatching {
+        val idUsuario = idConSesion()
+        api.programarApertura(
+            apertura.idRecinto.toLong(),
+            AperturaApiDto(apertura.fecha, apertura.horaInicio, apertura.horaFin, apertura.motivo, idUsuario)
+        )
         recintoDao.aperturaAlmacenar(apertura)
     }
 
@@ -134,10 +200,11 @@ class RecintoRepository(
         @Volatile
         private var ultimoRefresco = 0L
 
-        /** Arma el repositorio con el DAO de Room y la API de ms-recintos. */
+        /** Arma el repositorio con el DAO de Room, la API de ms-recintos y la sesión actual. */
         fun crear(context: Context): RecintoRepository = RecintoRepository(
             DatabaseProvider.obtenerBaseDatos(context).recintoDao(),
-            ApiClient.obtener(context).recintos.create(RecintosApi::class.java)
+            ApiClient.obtener(context).recintos.create(RecintosApi::class.java),
+            TokenStore.obtener(context)::idUsuario
         )
     }
 }

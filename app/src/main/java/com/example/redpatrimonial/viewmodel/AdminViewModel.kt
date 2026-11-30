@@ -6,11 +6,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.redpatrimonial.database.DatabaseProvider
 import com.example.redpatrimonial.model.EventoConRecinto
 import com.example.redpatrimonial.model.Recinto
 import com.example.redpatrimonial.model.Rol
 import com.example.redpatrimonial.model.Usuario
+import com.example.redpatrimonial.network.mensajeParaUsuario
 import com.example.redpatrimonial.repository.EventoRepository
 import com.example.redpatrimonial.repository.RecintoRepository
 import com.example.redpatrimonial.repository.UsuarioRepository
@@ -25,10 +25,9 @@ import kotlinx.coroutines.launch
  */
 class AdminViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val baseDatos = DatabaseProvider.obtenerBaseDatos(application)
     private val recintoRepository = RecintoRepository.crear(application)
     private val eventoRepository = EventoRepository.crear(application)
-    private val usuarioRepository = UsuarioRepository(baseDatos.usuarioDao())
+    private val usuarioRepository = UsuarioRepository.crear(application)
 
     init {
         // La moderación necesita también los eventos ocultos (/api/eventos/todos, con token).
@@ -64,12 +63,17 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
     var mensajeError by mutableStateOf<String?>(null)
         private set
 
+    // true mientras se espera la respuesta del servidor; la pantalla desactiva el botón
+    var guardando by mutableStateOf(false)
+        private set
+
     /**
-     * CU-24: valida y registra un recinto nuevo. Devuelve true si se registró.
+     * CU-24: valida y registra un recinto nuevo en ms-recintos. Si el servidor lo acepta llama a onExito.
      * replace(",", ".") acepta coordenadas escritas con coma; toDoubleOrNull devuelve null si no es un número.
      * "lat !in -90.0..90.0" revisa que el número esté fuera del rango permitido.
+     * Si la comuna no existe en el servidor, se crea.
      */
-    fun registrarNodo(): Boolean {
+    fun registrarNodo(onExito: () -> Unit) {
         val lat = latitud.replace(",", ".").toDoubleOrNull()
         val lng = longitud.replace(",", ".").toDoubleOrNull()
         when {
@@ -80,39 +84,44 @@ class AdminViewModel(application: Application) : AndroidViewModel(application) {
             resena.isBlank() ->
                 mensajeError = "Agrega una reseña histórica"
             else -> {
-                viewModelScope.launch {
-                    recintoRepository.registrar(
-                        Recinto(
-                            nombre = nombre.trim(),
-                            tipo = tipo,
-                            comuna = comuna.trim(),
-                            direccion = direccion.trim(),
-                            latitud = lat,
-                            longitud = lng,
-                            categoria = "Nodo de la red",
-                            estilo = "Sin información",
-                            siglo = siglo.trim().ifBlank { "—" },
-                            resenaHistorica = resena.trim(),
-                            horarioSemana = "Por definir",
-                            horarioSabado = "Por definir",
-                            horarioDomingo = "Por definir",
-                            idEncargado = idEncargado
-                        )
-                    )
-                }
+                val nuevo = Recinto(
+                    nombre = nombre.trim(),
+                    tipo = tipo,
+                    comuna = comuna.trim(),
+                    direccion = direccion.trim(),
+                    latitud = lat,
+                    longitud = lng,
+                    categoria = "Nodo de la red",
+                    estilo = "Sin información",
+                    siglo = siglo.trim().ifBlank { "—" },
+                    resenaHistorica = resena.trim(),
+                    horarioSemana = "Por definir",
+                    horarioSabado = "Por definir",
+                    horarioDomingo = "Por definir",
+                    idEncargado = idEncargado
+                )
+                guardando = true
                 mensajeError = null
-                return true
+                viewModelScope.launch {
+                    val resultado = recintoRepository.registrar(nuevo)
+                    guardando = false
+                    resultado
+                        .onSuccess { onExito() }
+                        .onFailure { mensajeError = it.mensajeParaUsuario() }
+                }
             }
         }
-        return false
     }
 
     /**
      * CU-25: muestra u oculta un evento. Se llama al mover el interruptor.
+     * Si el servidor lo rechaza, el interruptor no cambia (Room queda igual) y se muestra el motivo.
      */
     fun cambiarVisibilidad(idEvento: Int, visible: Boolean) {
+        mensajeError = null
         viewModelScope.launch {
             eventoRepository.cambiarVisibilidad(idEvento, visible)
+                .onFailure { mensajeError = it.mensajeParaUsuario() }
         }
     }
 }

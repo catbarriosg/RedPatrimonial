@@ -35,7 +35,7 @@ class DocenteViewModel(application: Application) : AndroidViewModel(application)
     private val visitaRepository = VisitaRepository(baseDatos.visitaDao())
     private val rutaRepository = RutaRepository(baseDatos.rutaDao())
     private val recintoRepository = RecintoRepository.crear(application)
-    private val usuarioRepository = UsuarioRepository(baseDatos.usuarioDao())
+    private val usuarioRepository = UsuarioRepository.crear(application)
 
     val rutas: StateFlow<List<Ruta>> =
         combine(rutaRepository.listarOficiales(), rutaRepository.listarPersonalizadas()) { oficiales, propias ->

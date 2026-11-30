@@ -27,8 +27,8 @@ Estado verificado: Spring Boot 3.5.14 en los 3 servicios (puertos 8081 recintos 
 
 ### Etapa 3 – Base de red en la app
 - `libs.versions.toml` + `app/build.gradle.kts`: Retrofit, Gson converter, OkHttp + logging, DataStore. `buildConfig = true`. Se quita el `core-ktx` duplicado.
-- Base URLs por `buildTypes`: debug = `10.0.2.2`; release = `API_HOST` leído de `local.properties`.
-- Manifest: `INTERNET`, `ACCESS_FINE/COARSE_LOCATION`, `networkSecurityConfig` en `src/debug/res/xml` (10.0.2.2, localhost) y en `src/release/res/xml` (el host de release).
+- Base URLs por `buildTypes` (`BuildConfig.URL_RECINTOS/USUARIOS/RUTAS`): hosts en `local.properties` con `api.host.debug` (por defecto `10.0.2.2`) y `api.host.release`.
+- Manifest: `INTERNET`, `ACCESS_FINE/COARSE_LOCATION` y `networkSecurityConfig`. El XML lo genera Gradle por variante (`GenerarConfigRedTask`): HTTP solo hacia los hosts configurados. El token se excluye de los respaldos.
 - `network/ApiClient.kt`, `network/TokenStore.kt` (DataStore + caché en memoria `@Volatile`, con `token()`, `guardar()`, `borrar()`), `network/AuthInterceptor.kt` (agrega el header y, ante un 401, emite en `SesionEvents.expirada: SharedFlow<Unit>`).
 
 ### Etapa 4 – Recintos/eventos desde la API
@@ -41,7 +41,8 @@ Estado verificado: Spring Boot 3.5.14 en los 3 servicios (puertos 8081 recintos 
 - Fallback offline para usuarios demo: modo solo lectura, sin cerrar la sesión.
 - `SesionViewModel` restaura la sesión desde DataStore, `cerrar()` borra el token y observa `SesionEvents.expirada` para volver al login.
 - `LoginViewModel`/`LoginScreen`: errores de red y de credenciales por separado.
-- Escrituras de encargado/admin (estado, aperturas, eventos, moderación) pasan a la API.
+- Escrituras de encargado/admin (ficha, horarios, estado, aperturas, eventos, registro de nodo, moderación) pasan a la API: primero el servidor y, si acepta, Room. Errores con el mensaje del backend.
+- Backend: nuevo `PUT /api/recintos/{id}/horarios` en ms-recintos (reemplaza el horario semanal; antes solo se podía agregar).
 
 ### Etapa 6 – Rutas, salidas, solicitudes y visitas
 - `RutasApi.kt` + DTOs (`duracionTotalMin→duracionMin`, paradas anidadas ↔ `paradas_ruta` según el orden en la lista, `LocalDateTime↔Long`).

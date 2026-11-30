@@ -36,8 +36,14 @@ class TokenStore private constructor(private val context: Context) {
     @Volatile
     private var tokenEnMemoria: String? = null
 
+    @Volatile
+    private var idEnMemoria: Int? = null
+
     /** Token actual o null si no hay sesión. No bloquea: lo usa AuthInterceptor. */
     fun token(): String? = tokenEnMemoria
+
+    /** Id del usuario con sesión (con token) o null. Lo usan los repositorios al escribir en la API. */
+    fun idUsuario(): Int? = idEnMemoria
 
     /** Lee la sesión guardada (al abrir la app). Devuelve null si no hay. */
     suspend fun cargar(): SesionGuardada? {
@@ -52,11 +58,13 @@ class TokenStore private constructor(private val context: Context) {
             token = token
         )
         tokenEnMemoria = token
+        idEnMemoria = sesion.id
         return sesion
     }
 
     suspend fun guardar(sesion: SesionGuardada) {
         tokenEnMemoria = sesion.token
+        idEnMemoria = sesion.id
         context.dataStoreSesion.edit { datos ->
             datos[TOKEN] = sesion.token
             datos[ID] = sesion.id
@@ -70,6 +78,7 @@ class TokenStore private constructor(private val context: Context) {
     /** Cierra la sesión: borra el token de memoria y del disco. */
     suspend fun borrar() {
         tokenEnMemoria = null
+        idEnMemoria = null
         context.dataStoreSesion.edit { it.clear() }
     }
 

@@ -11,6 +11,9 @@ import com.example.redpatrimonial.model.EstadoApertura
 import com.example.redpatrimonial.model.Evento
 import com.example.redpatrimonial.model.HistorialEstado
 import com.example.redpatrimonial.model.Recinto
+import com.example.redpatrimonial.network.dto.SIN_HORARIO
+import com.example.redpatrimonial.network.dto.esHorarioValido
+import com.example.redpatrimonial.network.mensajeParaUsuario
 import com.example.redpatrimonial.repository.EventoRepository
 import com.example.redpatrimonial.repository.RecintoRepository
 import com.example.redpatrimonial.util.Validaciones
@@ -64,7 +67,31 @@ class EncargadoViewModel(application: Application) : AndroidViewModel(applicatio
     var mensajeExito by mutableStateOf<String?>(null)
         private set
 
+    // true mientras se espera la respuesta del servidor; la pantalla desactiva el botón
+    var guardando by mutableStateOf(false)
+        private set
+
     private var cargado = false
+
+    /**
+     * Ejecuta una escritura en el servidor y actualiza los mensajes.
+     * Si falla, mensajeError explica por qué (sin red, sin sesión, sin permiso o dato inválido).
+     */
+    private fun guardar(accion: suspend () -> Result<Unit>, exito: String?, onExito: () -> Unit = {}) {
+        guardando = true
+        mensajeError = null
+        mensajeExito = null
+        viewModelScope.launch {
+            val resultado = accion()
+            guardando = false
+            resultado
+                .onSuccess {
+                    mensajeExito = exito
+                    onExito()
+                }
+                .onFailure { mensajeError = it.mensajeParaUsuario() }
+        }
+    }
 
     /**
      * Busca el recinto del encargado y lo mantiene actualizado.
@@ -75,6 +102,8 @@ class EncargadoViewModel(application: Application) : AndroidViewModel(applicatio
     fun cargar(idEncargado: Int) {
         if (cargado) return
         cargado = true
+        // Trae el estado actual del servidor; si no hay red se trabaja con la caché
+        viewModelScope.launch { recintoRepository.refrescar() }
         viewModelScope.launch {
             recintoRepository.obtenerPorEncargado(idEncargado).collect { encontrado ->
                 val primeraCarga = recinto == null && encontrado != null
@@ -113,18 +142,19 @@ class EncargadoViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     /**
-     * CU-16: valida y guarda la ficha. Devuelve true si se guardó, para que la pantalla vuelva atrás.
+     * CU-16: valida y guarda la ficha en el servidor. Si se guardó llama a onExito (la pantalla vuelve atrás).
      * recinto.copy(...) crea un Recinto igual al actual pero con los campos editados.
+     * Los horarios deben ser "HH:MM - HH:MM" o "Cerrado" para poder enviarlos al backend.
      */
-    fun guardarFicha(): Boolean {
-        val actual = recinto ?: return false
-        if (nombre.isBlank() || direccion.isBlank() || resena.isBlank()) {
-            mensajeError = "Nombre, dirección y reseña son obligatorios"
-            return false
-        }
-        viewModelScope.launch {
-            recintoRepository.actualizar(
-                actual.copy(
+    fun guardarFicha(onExito: () -> Unit) {
+        val actual = recinto ?: return
+        when {
+            nombre.isBlank() || direccion.isBlank() || resena.isBlank() ->
+                mensajeError = "Nombre, dirección y reseña son obligatorios"
+            !listOf(horarioSemana, horarioSabado, horarioDomingo).all { esHorarioValido(it) } ->
+                mensajeError = "Cada horario debe ser \"HH:MM - HH:MM\" (por ejemplo 09:00 - 18:00) o \"$SIN_HORARIO\""
+            else -> {
+                val editado = actual.copy(
                     nombre = nombre.trim(),
                     direccion = direccion.trim(),
                     resenaHistorica = resena.trim(),
@@ -132,10 +162,9 @@ class EncargadoViewModel(application: Application) : AndroidViewModel(applicatio
                     horarioSabado = horarioSabado.trim(),
                     horarioDomingo = horarioDomingo.trim()
                 )
-            )
+                guardar({ recintoRepository.actualizar(editado) }, exito = "Ficha actualizada", onExito = onExito)
+            }
         }
-        mensajeError = null
-        return true
     }
 
     /**
@@ -148,11 +177,8 @@ class EncargadoViewModel(application: Application) : AndroidViewModel(applicatio
             mensajeExito = null
             return
         }
-        viewModelScope.launch {
-            recintoRepository.cambiarEstado(actual, estadoElegido)
-        }
-        mensajeError = null
-        mensajeExito = "Estado actualizado a ${estadoElegido.etiqueta}"
+        val nuevo = estadoElegido
+        guardar({ recintoRepository.cambiarEstado(actual, nuevo) }, exito = "Estado actualizado a ${nuevo.etiqueta}")
     }
 
     /**
@@ -171,57 +197,48 @@ class EncargadoViewModel(application: Application) : AndroidViewModel(applicatio
             aperturaMotivo.isBlank() ->
                 mensajeError = "Indica el motivo de la apertura especial"
             else -> {
-                viewModelScope.launch {
-                    recintoRepository.programarApertura(
-                        AperturaEspecial(
-                            idRecinto = actual.id,
-                            fecha = aperturaFecha.trim(),
-                            horaInicio = aperturaInicio.trim(),
-                            horaFin = aperturaFin.trim(),
-                            motivo = aperturaMotivo.trim()
-                        )
-                    )
+                val apertura = AperturaEspecial(
+                    idRecinto = actual.id,
+                    fecha = aperturaFecha.trim(),
+                    horaInicio = aperturaInicio.trim(),
+                    horaFin = aperturaFin.trim(),
+                    motivo = aperturaMotivo.trim()
+                )
+                guardar({ recintoRepository.programarApertura(apertura) }, exito = "Apertura especial programada") {
+                    // Solo se limpia el formulario si el servidor la aceptó
+                    aperturaFecha = ""
+                    aperturaInicio = ""
+                    aperturaFin = ""
+                    aperturaMotivo = ""
                 }
-                aperturaFecha = ""
-                aperturaInicio = ""
-                aperturaFin = ""
-                aperturaMotivo = ""
-                mensajeError = null
-                mensajeExito = "Apertura especial programada"
             }
         }
     }
 
     /**
      * CU-19: valida y publica un evento del recinto. idAutor es el usuario con sesión.
-     * Devuelve true si se publicó. El evento aparece de inmediato en la pantalla Eventos
+     * Si el servidor lo acepta llama a onExito. El evento aparece de inmediato en la pantalla Eventos
      * porque esa pantalla observa la tabla con un Flow.
      */
-    fun publicarEvento(idAutor: Int): Boolean {
-        val actual = recinto ?: return false
+    fun publicarEvento(idAutor: Int, onExito: () -> Unit) {
+        val actual = recinto ?: return
         when {
             eventoTitulo.isBlank() -> mensajeError = "El título es obligatorio"
             !Validaciones.esFechaFutura(eventoFecha) -> mensajeError = "La fecha debe tener el formato AAAA-MM-DD y no puede estar en el pasado"
             !Validaciones.esHoraValida(eventoHora) -> mensajeError = "La hora debe tener el formato HH:MM"
             eventoDescripcion.isBlank() -> mensajeError = "Agrega una descripción breve"
             else -> {
-                viewModelScope.launch {
-                    eventoRepository.publicar(
-                        Evento(
-                            idRecinto = actual.id,
-                            titulo = eventoTitulo.trim(),
-                            tipo = eventoTipo,
-                            descripcion = eventoDescripcion.trim(),
-                            fecha = eventoFecha.trim(),
-                            hora = eventoHora.trim(),
-                            idAutor = idAutor
-                        )
-                    )
-                }
-                mensajeError = null
-                return true
+                val evento = Evento(
+                    idRecinto = actual.id,
+                    titulo = eventoTitulo.trim(),
+                    tipo = eventoTipo,
+                    descripcion = eventoDescripcion.trim(),
+                    fecha = eventoFecha.trim(),
+                    hora = eventoHora.trim(),
+                    idAutor = idAutor
+                )
+                guardar({ eventoRepository.publicar(evento) }, exito = "Evento publicado", onExito = onExito)
             }
         }
-        return false
     }
 }

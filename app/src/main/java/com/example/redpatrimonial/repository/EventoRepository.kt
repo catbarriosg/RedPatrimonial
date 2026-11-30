@@ -6,8 +6,13 @@ import com.example.redpatrimonial.database.DatabaseProvider
 import com.example.redpatrimonial.model.Evento
 import com.example.redpatrimonial.model.EventoConRecinto
 import com.example.redpatrimonial.network.ApiClient
+import com.example.redpatrimonial.network.ErrorApp
+import com.example.redpatrimonial.network.TokenStore
 import com.example.redpatrimonial.network.api.RecintosApi
+import com.example.redpatrimonial.network.dto.EventoEscrituraDto
+import com.example.redpatrimonial.network.dto.ModeracionApiDto
 import com.example.redpatrimonial.network.dto.aEntidad
+import com.example.redpatrimonial.network.dto.tipoEventoHaciaApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -18,7 +23,9 @@ import kotlinx.coroutines.sync.withLock
  */
 class EventoRepository(
     private val eventoDao: EventoDao,
-    private val api: RecintosApi
+    private val api: RecintosApi,
+    // Id del usuario con sesión (con token) o null
+    private val idUsuarioActual: () -> Int?
 ) {
     /**
      * Eventos visibles para el público.
@@ -68,17 +75,37 @@ class EventoRepository(
         return eventoDao.eventoListarPorRecinto(idRecinto)
     }
 
+    // ---- Escrituras: primero ms-recintos (con token), luego Room. Si falla, Result.failure y Room queda igual ----
+
+    private fun idConSesion(): Long =
+        idUsuarioActual()?.toLong() ?: throw ErrorApp("Para guardar cambios inicia sesión con conexión al servidor.")
+
     /**
-     * Guarda un evento nuevo (CU-19).
+     * Publica un evento nuevo (CU-19). Room lo guarda con el id que asignó el servidor.
+     * Fecha "AAAA-MM-DD" y hora "HH:MM" se unen en fechaInicio "AAAA-MM-DDTHH:MM:00".
      */
-    suspend fun publicar(evento: Evento) {
-        eventoDao.eventoAlmacenar(evento)
+    suspend fun publicar(evento: Evento): Result<Unit> = runCatching {
+        // El autor es siempre el usuario con sesión (el que tiene el token)
+        val idAutor = idConSesion()
+        val creado = api.publicarEvento(
+            EventoEscrituraDto(
+                idRecinto = evento.idRecinto.toLong(),
+                idAutor = idAutor,
+                titulo = evento.titulo,
+                descripcion = evento.descripcion,
+                tipo = tipoEventoHaciaApi(evento.tipo),
+                fechaInicio = "${evento.fecha}T${evento.hora}:00"
+            )
+        )
+        eventoDao.eventoAlmacenar(creado.aEntidad())
     }
 
     /**
-     * Muestra u oculta un evento (CU-25).
+     * Muestra u oculta un evento (CU-25, moderación del ADMIN).
      */
-    suspend fun cambiarVisibilidad(id: Int, visible: Boolean) {
+    suspend fun cambiarVisibilidad(id: Int, visible: Boolean): Result<Unit> = runCatching {
+        val idAdmin = idConSesion()
+        api.moderarEvento(id.toLong(), ModeracionApiDto(if (visible) "APROBAR" else "OCULTAR", idAdmin, motivo = null))
         eventoDao.eventoCambiarVisibilidad(id, visible)
     }
 
@@ -93,10 +120,11 @@ class EventoRepository(
         @Volatile
         private var ultimoConOcultos = false
 
-        /** Arma el repositorio con el DAO de Room y la API de ms-recintos. */
+        /** Arma el repositorio con el DAO de Room, la API de ms-recintos y la sesión actual. */
         fun crear(context: Context): EventoRepository = EventoRepository(
             DatabaseProvider.obtenerBaseDatos(context).eventoDao(),
-            ApiClient.obtener(context).recintos.create(RecintosApi::class.java)
+            ApiClient.obtener(context).recintos.create(RecintosApi::class.java),
+            TokenStore.obtener(context)::idUsuario
         )
     }
 }

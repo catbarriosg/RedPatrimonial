@@ -94,3 +94,30 @@ fun EventoApiDto.aEntidad(): Evento {
 private fun aMilisegundos(fecha: String): Long? = runCatching {
     LocalDateTime.parse(fecha).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 }.getOrNull()
+
+// "09:00 - 18:00" (también acepta sin espacios alrededor del guion)
+private val FORMATO_HORARIO = Regex("""^([01]\d|2[0-3]):([0-5]\d)\s*-\s*([01]\d|2[0-3]):([0-5]\d)$""")
+
+/** Un texto de horario es válido si empieza con "Cerrado" o es "HH:MM - HH:MM" con la apertura antes del cierre. */
+fun esHorarioValido(texto: String): Boolean {
+    val limpio = texto.trim()
+    // "Cerrado" o un texto que empiece así ("Cerrado por restauración") significa sin atención ese día
+    if (limpio.startsWith(SIN_HORARIO, ignoreCase = true)) return true
+    val partes = FORMATO_HORARIO.matchEntire(limpio)?.groupValues ?: return false
+    val inicio = partes[1].toInt() * 60 + partes[2].toInt()
+    val fin = partes[3].toInt() * 60 + partes[4].toInt()
+    return inicio < fin
+}
+
+/**
+ * Textos de la ficha -> horario semanal para PUT /api/recintos/{id}/horarios.
+ * El horario de semana se aplica de lunes a viernes (días 1 a 5); "Cerrado" no genera entrada.
+ * Se asume que los textos ya pasaron por esHorarioValido.
+ */
+fun horariosHaciaApi(semana: String, sabado: String, domingo: String): List<HorarioApiDto> {
+    fun entradas(texto: String, dias: IntRange): List<HorarioApiDto> {
+        val partes = FORMATO_HORARIO.matchEntire(texto.trim())?.groupValues ?: return emptyList()
+        return dias.map { HorarioApiDto(it, "${partes[1]}:${partes[2]}", "${partes[3]}:${partes[4]}") }
+    }
+    return entradas(semana, 1..5) + entradas(sabado, 6..6) + entradas(domingo, 7..7)
+}

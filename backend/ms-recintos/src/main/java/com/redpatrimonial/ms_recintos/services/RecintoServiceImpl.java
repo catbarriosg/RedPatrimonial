@@ -14,7 +14,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Service
 public class RecintoServiceImpl implements RecintoService {
@@ -178,6 +180,34 @@ public class RecintoServiceImpl implements RecintoService {
         horario.setId(null);
         horario.setRecinto(recinto);
         return horarioRepository.save(horario);
+    }
+
+    // Reemplaza el horario semanal completo: borra los anteriores y guarda los nuevos (máximo uno por día)
+    @Override
+    @Transactional
+    public List<Horario> reemplazarHorarios(Long idRecinto, List<Horario> horarios) {
+        Recinto recinto = obtenerPorId(idRecinto);
+        Set<Integer> dias = new HashSet<>();
+        for (Horario horario : horarios) {
+            if (horario.getDiaSemana() == null || horario.getDiaSemana() < 1 || horario.getDiaSemana() > 7) {
+                throw new ReglaNegocioException("El día de la semana debe estar entre 1 (lunes) y 7 (domingo).");
+            }
+            if (!dias.add(horario.getDiaSemana())) {
+                throw new ReglaNegocioException("El día " + horario.getDiaSemana() + " está repetido.");
+            }
+            if (horario.getHoraApertura() == null || horario.getHoraCierre() == null
+                    || !horario.getHoraApertura().isBefore(horario.getHoraCierre())) {
+                throw new ReglaNegocioException("La hora de apertura debe ser anterior a la hora de cierre.");
+            }
+        }
+        horarioRepository.deleteByRecintoId(idRecinto);
+        horarioRepository.flush();
+        for (Horario horario : horarios) {
+            horario.setId(null);
+            horario.setRecinto(recinto);
+        }
+        log.info("[RecintoService] Horarios del recinto {} reemplazados: {} días con atención", idRecinto, horarios.size());
+        return horarioRepository.saveAll(horarios);
     }
 
     @Override

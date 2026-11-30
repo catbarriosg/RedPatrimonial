@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.redpatrimonial.ui.components.Encabezado
+import com.example.redpatrimonial.ui.components.MensajeError
 import com.example.redpatrimonial.ui.components.MensajeVacio
 import com.example.redpatrimonial.ui.theme.FondoTarjeta
 import com.example.redpatrimonial.ui.theme.TextoSecundario
@@ -35,6 +36,9 @@ fun ModerarScreen(
             subtitulo = "Desactiva el interruptor para ocultar un evento",
             onVolver = { navController.popBackStack() }
         )
+        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+            MensajeError(adminViewModel.mensajeError)
+        }
         LazyColumn(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)

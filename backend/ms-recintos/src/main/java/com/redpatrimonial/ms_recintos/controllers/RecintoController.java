@@ -110,6 +110,13 @@ public class RecintoController {
         return ResponseEntity.ok(service.obtenerHorarios(id));
     }
 
+    @PutMapping("/{id}/horarios")
+    @Operation(summary = "Reemplazar el horario semanal completo (CU-16)")
+    public ResponseEntity<List<Horario>> reemplazarHorarios(@PathVariable Long id, @RequestBody List<Horario> horarios) {
+        log.info("[RecintoController] PUT /api/recintos/{}/horarios", id);
+        return ResponseEntity.ok(service.reemplazarHorarios(id, horarios));
+    }
+
     @PostMapping("/{id}/horarios")
     @Operation(summary = "Agregar horario regular")
     public ResponseEntity<Horario> agregarHorario(@PathVariable Long id, @Valid @RequestBody Horario horario) {

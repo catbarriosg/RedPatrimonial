@@ -71,12 +71,9 @@ fun RegistrarNodoScreen(
 
             MensajeError(adminViewModel.mensajeError)
             BotonPrincipal(
-                texto = "Registrar en la red",
-                onClick = {
-                    if (adminViewModel.registrarNodo()) {
-                        navController.popBackStack()
-                    }
-                }
+                texto = if (adminViewModel.guardando) "Registrando…" else "Registrar en la red",
+                enabled = !adminViewModel.guardando,
+                onClick = { adminViewModel.registrarNodo { navController.popBackStack() } }
             )
         }
     }
