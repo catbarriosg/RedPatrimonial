@@ -1,11 +1,7 @@
+
 package com.example.redpatrimonial.view
 
-import android.Manifest
-import android.content.Context
-import android.graphics.drawable.Drawable
-import android.graphics.drawable.GradientDrawable
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -13,61 +9,60 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
-import com.example.redpatrimonial.BuildConfig
 import com.example.redpatrimonial.model.EstadoApertura
 import com.example.redpatrimonial.model.Recinto
 import com.example.redpatrimonial.navigation.Routes
-import com.example.redpatrimonial.ui.components.AvisoSinConexion
 import com.example.redpatrimonial.ui.components.EstadoChip
 import com.example.redpatrimonial.ui.components.ImagenPlaceholder
 import com.example.redpatrimonial.ui.theme.*
 import com.example.redpatrimonial.util.CalculadoraTiempos
-import com.example.redpatrimonial.util.MosaicosMapa
-import com.example.redpatrimonial.util.Ubicacion
-import com.example.redpatrimonial.util.UbicacionProvider
 import com.example.redpatrimonial.viewmodel.FavoritoViewModel
 import com.example.redpatrimonial.viewmodel.MapaViewModel
 import com.example.redpatrimonial.viewmodel.SesionViewModel
-import org.osmdroid.config.Configuration
-import org.osmdroid.util.GeoPoint
-import org.osmdroid.views.CustomZoomButtonsController
-import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.Marker
 
-private const val ZOOM_INICIAL = 15.0
+// Límites del área que muestra el mapa (centro de Santiago, Recoleta y Providencia)
+private const val LAT_NORTE = -33.420
+private const val LAT_SUR = -33.458
+private const val LNG_OESTE = -70.670
+private const val LNG_ESTE = -70.610
+
+private val ColorPapel = Color(0xFFEFE6D2)
+private val ColorRio = Color(0xFF9DB8C7)
+private val ColorParque = Color(0xFFB9CDA8)
 
 /**
- * Pantalla del mapa (CU-01): buscador, mapa real con los recintos, leyenda y tarjeta del recinto tocado.
+ * Pantalla del mapa (CU-01): buscador, mapa con los recintos, leyenda y tarjeta del recinto tocado.
  *
  * Conceptos de Compose que aparecen aquí:
  * - Una función @Composable describe la interfaz; Compose la vuelve a ejecutar (recompone)
  *   cuando cambia un estado que lee.
  * - viewModel() entrega el ViewModel de esta pantalla; si ya existe (por ejemplo, tras rotar) devuelve el mismo.
  *   Va como parámetro con valor por defecto para poder reemplazarlo en pruebas.
- * - collectAsState() convierte el StateFlow en estado de Compose: cuando Room o el GPS cambian, la pantalla se redibuja.
- * - rememberLauncherForActivityResult pide el permiso de ubicación al abrir el mapa.
+ * - collectAsState() convierte el StateFlow en estado de Compose: cuando Room cambia, la pantalla se redibuja.
+ * - "by" permite usar recintos directamente en vez de recintos.value.
  * - weight(1f) hace que el mapa ocupe todo el alto que sobra entre los demás elementos.
  */
 @Composable
@@ -77,28 +72,9 @@ fun HomeScreen(
     mapaViewModel: MapaViewModel = viewModel(),
     favoritoViewModel: FavoritoViewModel = viewModel()
 ) {
-    val context = LocalContext.current
     val recintos by mapaViewModel.recintos.collectAsState()
     val favoritos by favoritoViewModel.favoritos.collectAsState()
-    val ubicacion by UbicacionProvider.ubicacion.collectAsState()
     val seleccionado = recintos.find { it.id == mapaViewModel.idSeleccionado }
-
-    // Pide el permiso de ubicación una vez; si lo concede empieza a leer el GPS.
-    // Si lo niega, el mapa funciona igual con la Plaza de Armas como ubicación.
-    val pedirPermiso = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { respuesta ->
-        if (respuesta.values.any { it }) UbicacionProvider.iniciar(context)
-    }
-    LaunchedEffect(Unit) {
-        if (UbicacionProvider.tienePermiso(context)) {
-            UbicacionProvider.iniciar(context)
-        } else {
-            pedirPermiso.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-        }
-    }
-    // Al salir del mapa se deja de pedir ubicaciones (ahorra batería); la última queda guardada
-    DisposableEffect(Unit) {
-        onDispose { UbicacionProvider.detener() }
-    }
 
     Column(
         modifier = Modifier
@@ -115,15 +91,9 @@ fun HomeScreen(
             }
         )
 
-        AvisoSinConexion(
-            visible = mapaViewModel.avisoSinConexion,
-            onReintentar = { mapaViewModel.refrescar(forzar = true) }
-        )
-
         MapaPatrimonial(
             recintos = recintos,
             idSeleccionado = mapaViewModel.idSeleccionado,
-            ubicacion = ubicacion,
             onSeleccionar = { mapaViewModel.seleccionar(it) },
             modifier = Modifier
                 .fillMaxWidth()
@@ -136,15 +106,13 @@ fun HomeScreen(
             val esFavorito = favoritoViewModel.esRecintoFavorito(favoritos, seleccionado.id)
             TarjetaSeleccionado(
                 recinto = seleccionado,
-                ubicacion = ubicacion,
                 esFavorito = esFavorito,
                 onFavorito = { favoritoViewModel.alternarRecinto(seleccionado.id, esFavorito) },
                 onVerFicha = { navController.navigate(Routes.detalleRecinto(seleccionado.id)) }
             )
         } else {
             Text(
-                "Toca un marcador para ver el recinto. Hay ${recintos.size} recintos en la red." +
-                    if (ubicacion.esReal) "" else " Sin GPS: las distancias se miden desde la Plaza de Armas.",
+                "Toca un marcador para ver el recinto. Hay ${recintos.size} recintos en la red.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextoSecundario
             )
@@ -182,6 +150,17 @@ private fun BarraSuperiorMapa(onBuscar: () -> Unit, onFavoritos: () -> Unit, onC
 }
 
 /**
+ * Convierte una coordenada GPS en una posición (x, y) dentro del mapa dibujado.
+ * Es una regla de tres: qué fracción del ancho y del alto ocupa la coordenada entre los límites del mapa.
+ * La y se calcula desde LAT_NORTE porque en la pantalla y crece hacia abajo, y la latitud crece hacia el norte.
+ */
+private fun aPunto(latitud: Double, longitud: Double, ancho: Float, alto: Float): Offset {
+    val x = ((longitud - LNG_OESTE) / (LNG_ESTE - LNG_OESTE)).toFloat() * ancho
+    val y = ((LAT_NORTE - latitud) / (LAT_NORTE - LAT_SUR)).toFloat() * alto
+    return Offset(x, y)
+}
+
+/**
  * Color del marcador según el estado del recinto.
  */
 private fun colorEstado(estado: EstadoApertura): Color {
@@ -192,138 +171,119 @@ private fun colorEstado(estado: EstadoApertura): Color {
     }
 }
 
-/** Marcador de osmdroid pintado con el color del estado del recinto. mutate() evita teñir los demás. */
-private fun iconoRecinto(context: Context, estado: EstadoApertura): Drawable? =
-    ContextCompat.getDrawable(context, org.osmdroid.library.R.drawable.marker_default)?.mutate()?.apply {
-        setTint(colorEstado(estado).toArgb())
-    }
-
-/** Punto azul con borde blanco para la ubicación del usuario ("Tú"). */
-private fun iconoUsuario(context: Context): Drawable {
-    val tamano = (18 * context.resources.displayMetrics.density).toInt()
-    return GradientDrawable().apply {
-        shape = GradientDrawable.OVAL
-        setColor(0xFF2F6FDB.toInt())
-        setStroke(tamano / 6, Blanco.toArgb())
-        setSize(tamano, tamano)
-    }
-}
-
 /**
- * Mapa real con osmdroid y mosaicos de MapTiler sobre datos de OpenStreetMap (ver MosaicosMapa).
- * - osmdroid es una vista de Android clásica (MapView), así que se incrusta en Compose con AndroidView:
- *   factory crea la vista una vez y update se ejecuta cada vez que cambian recintos, selección o ubicación.
- * - Los servidores de mosaicos piden identificar la app con un userAgentValue propio (nombre y versión).
- * - El MapView debe seguir el ciclo de vida de la pantalla (onResume/onPause) y liberarse al salir (onDetach).
- * - Cada recinto es un Marker; al tocarlo llama a onSeleccionar. El marcador "Tú" muestra la ubicación GPS.
- * - Sin internet, el mapa muestra los mosaicos que ya tenga guardados; los marcadores salen igual desde Room.
+ * Dibuja el mapa del centro de Santiago y pone un marcador por recinto.
+ * - BoxWithConstraints entrega el tamaño disponible (maxWidth, maxHeight) para ubicar los marcadores.
+ * - Canvas permite dibujar a mano: líneas de calles, el río Mapocho y la Alameda (Path), el cerro y la plaza (círculos).
+ * - rememberTextMeasurer() mide textos para dibujarlos dentro del Canvas.
+ * - LocalDensity convierte dp (unidades de diseño) a píxeles con toPx().
+ * - Cada marcador es un Icon desplazado con offset a su posición; al tocarlo llama a onSeleccionar.
+ * En la Prueba 3 este dibujo se reemplaza por un mapa real sin cambiar los datos.
  */
 @Composable
 private fun MapaPatrimonial(
     recintos: List<Recinto>,
     idSeleccionado: Int?,
-    ubicacion: Ubicacion,
     onSeleccionar: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
+    val textMeasurer = rememberTextMeasurer()
+    val densidad = LocalDensity.current
+    val estiloEtiqueta = TextStyle(fontSize = 10.sp, color = CafePatrimonial, fontWeight = FontWeight.Medium)
 
-    val mapa = remember {
-        Configuration.getInstance().apply {
-            load(context, context.getSharedPreferences("osmdroid", Context.MODE_PRIVATE))
-            // Identifica la app ante el servidor de mosaicos con su nombre y versión
-            userAgentValue = "RedPatrimonial-Android/${BuildConfig.VERSION_NAME}"
-        }
-        MapView(context).apply {
-            setTileSource(MosaicosMapa.fuente())
-            setMultiTouchControls(true)
-            zoomController.setVisibility(CustomZoomButtonsController.Visibility.SHOW_AND_FADEOUT)
-            controller.setZoom(ZOOM_INICIAL)
-            controller.setCenter(GeoPoint(UbicacionProvider.PLAZA_DE_ARMAS.latitud, UbicacionProvider.PLAZA_DE_ARMAS.longitud))
-        }
-    }
-    val iconoTu = remember { iconoUsuario(context) }
-    // Solo se centra en el usuario la primera vez que llega una ubicación real; después el usuario mueve el mapa
-    var centradoEnUsuario by remember { mutableStateOf(false) }
+    BoxWithConstraints(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(ColorPapel)
+    ) {
+        val anchoPx = with(densidad) { maxWidth.toPx() }
+        val altoPx = with(densidad) { maxHeight.toPx() }
 
-    DisposableEffect(lifecycleOwner) {
-        val observador = LifecycleEventObserver { _, evento ->
-            when (evento) {
-                Lifecycle.Event.ON_RESUME -> mapa.onResume()
-                Lifecycle.Event.ON_PAUSE -> mapa.onPause()
-                else -> Unit
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            // Calles: una grilla suave como en el damero fundacional
+            val separacion = 28.dp.toPx()
+            var x = 0f
+            while (x < size.width) {
+                drawLine(BordeSuave, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
+                x += separacion
             }
-        }
-        lifecycleOwner.lifecycle.addObserver(observador)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observador)
-            mapa.onDetach()
-        }
-    }
+            var y = 0f
+            while (y < size.height) {
+                drawLine(BordeSuave, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+                y += separacion
+            }
 
-    LaunchedEffect(ubicacion.esReal) {
-        if (ubicacion.esReal && !centradoEnUsuario) {
-            mapa.controller.animateTo(GeoPoint(ubicacion.latitud, ubicacion.longitud))
-            centradoEnUsuario = true
-        }
-    }
+            // Río Mapocho
+            val rio = listOf(
+                -33.4300 to -70.670, -33.4335 to -70.656, -33.4330 to -70.645,
+                -33.4318 to -70.636, -33.4285 to -70.625, -33.4245 to -70.610
+            ).map { (lat, lng) -> aPunto(lat, lng, size.width, size.height) }
+            val caminoRio = Path().apply {
+                moveTo(rio.first().x, rio.first().y)
+                rio.drop(1).forEach { lineTo(it.x, it.y) }
+            }
+            drawPath(caminoRio, ColorRio, style = Stroke(width = 9.dp.toPx()))
+            drawText(textMeasurer, "Río Mapocho", rio[1] + Offset(0f, -18.dp.toPx()), estiloEtiqueta)
 
-    Box(modifier = modifier.clip(RoundedCornerShape(16.dp))) {
-        AndroidView(
-            factory = { mapa },
-            modifier = Modifier.fillMaxSize(),
-            update = { vista ->
-                vista.overlays.clear()
-                // El seleccionado se agrega al final para que quede encima de los demás
-                recintos.sortedBy { it.id == idSeleccionado }.forEach { recinto ->
-                    vista.overlays.add(Marker(vista).apply {
-                        position = GeoPoint(recinto.latitud, recinto.longitud)
-                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-                        icon = iconoRecinto(context, recinto.estadoActual)
-                        alpha = if (idSeleccionado == null || recinto.id == idSeleccionado) 1f else 0.75f
-                        title = recinto.nombre
-                        setOnMarkerClickListener { _, _ ->
-                            onSeleccionar(recinto.id)
-                            true
-                        }
-                    })
+            // Alameda
+            val alameda = listOf(
+                -33.4442 to -70.670, -33.4412 to -70.640, -33.4330 to -70.625, -33.4262 to -70.610
+            ).map { (lat, lng) -> aPunto(lat, lng, size.width, size.height) }
+            val caminoAlameda = Path().apply {
+                moveTo(alameda.first().x, alameda.first().y)
+                alameda.drop(1).forEach { lineTo(it.x, it.y) }
+            }
+            drawPath(caminoAlameda, Blanco, style = Stroke(width = 6.dp.toPx()))
+            drawText(textMeasurer, "Alameda", alameda.first() + Offset(8.dp.toPx(), 6.dp.toPx()), estiloEtiqueta)
+
+            // Cerro Santa Lucía
+            val cerro = aPunto(-33.4405, -70.6440, size.width, size.height)
+            drawCircle(ColorParque, radius = 14.dp.toPx(), center = cerro)
+            drawText(textMeasurer, "Cerro Santa Lucía", cerro + Offset(16.dp.toPx(), -4.dp.toPx()), estiloEtiqueta)
+
+            // Plaza de Armas y ubicación simulada del usuario
+            val plaza = aPunto(CalculadoraTiempos.LATITUD_SIMULADA, CalculadoraTiempos.LONGITUD_SIMULADA, size.width, size.height)
+            drawCircle(Color(0x332F6FDB), radius = 16.dp.toPx(), center = plaza)
+            drawCircle(Blanco, radius = 7.dp.toPx(), center = plaza)
+            drawCircle(Color(0xFF2F6FDB), radius = 5.dp.toPx(), center = plaza)
+            drawText(textMeasurer, "Tú · Plaza de Armas", plaza + Offset(-36.dp.toPx(), 10.dp.toPx()), estiloEtiqueta)
+        }
+
+        // Marcadores de cada recinto
+        recintos.forEach { recinto ->
+            val punto = aPunto(recinto.latitud, recinto.longitud, anchoPx, altoPx)
+            val seleccionado = recinto.id == idSeleccionado
+            val tamano = if (seleccionado) 40.dp else 30.dp
+            val tamanoPx = with(densidad) { tamano.toPx() }
+
+            Box(
+                modifier = Modifier.offset {
+                    IntOffset((punto.x - tamanoPx / 2).toInt(), (punto.y - tamanoPx).toInt())
                 }
-                vista.overlays.add(Marker(vista).apply {
-                    position = GeoPoint(ubicacion.latitud, ubicacion.longitud)
-                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                    icon = iconoTu
-                    title = if (ubicacion.esReal) "Tú" else "Tú (Plaza de Armas, sin GPS)"
-                    // Tocar el punto del usuario no abre ninguna ventana
-                    setOnMarkerClickListener { _, _ -> true }
-                })
-                vista.invalidate()
+            ) {
+                Icon(
+                    Icons.Filled.LocationOn,
+                    contentDescription = recinto.nombre,
+                    tint = colorEstado(recinto.estadoActual),
+                    modifier = Modifier
+                        .size(tamano)
+                        .clickable { onSeleccionar(recinto.id) }
+                )
             }
-        )
-
-        // Botón para volver a la ubicación del usuario
-        SmallFloatingActionButton(
-            onClick = { mapa.controller.animateTo(GeoPoint(ubicacion.latitud, ubicacion.longitud)) },
-            containerColor = FondoTarjeta,
-            contentColor = VerdePatrimonial,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(10.dp)
-        ) {
-            Icon(Icons.Outlined.MyLocation, contentDescription = "Ir a mi ubicación")
+            if (seleccionado) {
+                Text(
+                    recinto.nombre,
+                    fontSize = 11.sp,
+                    color = Blanco,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .offset { IntOffset((punto.x - tamanoPx).toInt(), (punto.y - tamanoPx * 1.9f).toInt()) }
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(VerdePatrimonial)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
         }
-
-        // Atribución exigida por las licencias de OpenStreetMap (datos) y del proveedor de mosaicos
-        Text(
-            MosaicosMapa.atribucion,
-            fontSize = 10.sp,
-            color = TextoSecundario,
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(6.dp)
-                .background(Blanco.copy(alpha = 0.8f))
-                .padding(horizontal = 4.dp)
-        )
     }
 }
 
@@ -354,14 +314,11 @@ private fun LeyendaEstados() {
 @Composable
 private fun TarjetaSeleccionado(
     recinto: Recinto,
-    ubicacion: Ubicacion,
     esFavorito: Boolean,
     onFavorito: () -> Unit,
     onVerFicha: () -> Unit
 ) {
-    val distancia = CalculadoraTiempos.distanciaDesdeUsuarioKm(
-        recinto.latitud, recinto.longitud, ubicacion.latitud, ubicacion.longitud
-    )
+    val distancia = CalculadoraTiempos.distanciaDesdeUsuarioKm(recinto.latitud, recinto.longitud)
 
     Card(
         colors = CardDefaults.cardColors(containerColor = FondoTarjeta),

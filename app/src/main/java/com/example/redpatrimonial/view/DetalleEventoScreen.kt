@@ -27,7 +27,6 @@ import com.example.redpatrimonial.ui.components.ImagenPlaceholder
 import com.example.redpatrimonial.ui.components.TituloSeccion
 import com.example.redpatrimonial.ui.theme.*
 import com.example.redpatrimonial.util.CalculadoraTiempos
-import com.example.redpatrimonial.util.UbicacionProvider
 import com.example.redpatrimonial.viewmodel.EventosViewModel
 import com.example.redpatrimonial.viewmodel.FavoritoViewModel
 
@@ -96,8 +95,7 @@ fun DetalleEventoScreen(
             )
             DatoEvento(Icons.Outlined.CalendarMonth, evento.fecha)
             DatoEvento(Icons.Outlined.Schedule, "${evento.hora} hrs")
-            val usuario by UbicacionProvider.ubicacion.collectAsState()
-            val distancia = CalculadoraTiempos.distanciaDesdeUsuarioKm(evento.latitud, evento.longitud, usuario.latitud, usuario.longitud)
+            val distancia = CalculadoraTiempos.distanciaDesdeUsuarioKm(evento.latitud, evento.longitud)
             DatoEvento(Icons.Outlined.Church, "${evento.nombreRecinto} · A ${CalculadoraTiempos.formatearDistancia(distancia)}")
 
             TituloSeccion("Descripción")

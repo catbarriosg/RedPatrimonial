@@ -10,17 +10,16 @@ import com.example.redpatrimonial.model.EventoConRecinto
 import com.example.redpatrimonial.repository.EventoRepository
 import com.example.redpatrimonial.repository.RecintoRepository
 import com.example.redpatrimonial.util.CalculadoraTiempos
-import com.example.redpatrimonial.util.UbicacionProvider
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
  * Eventos cercanos (CU-06) y detalle de un evento.
- * La lista de eventos se ordena con combine + sortedBy por distancia a la ubicación del usuario (GPS):
- * combine junta la lista que emite Room con la ubicación; si cambia cualquiera de las dos, se vuelve a ordenar.
+ * La lista de eventos se ordena con map + sortedBy por distancia a la ubicación simulada del usuario:
+ * map transforma cada lista que emite Room antes de entregarla a la pantalla.
  */
 class EventosViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -52,8 +51,8 @@ class EventosViewModel(application: Application) : AndroidViewModel(application)
 
     // CU-06: los eventos se ordenan del más cercano al más lejano
     val eventos: StateFlow<List<EventoConRecinto>> =
-        // combine vuelve a ordenar cuando cambia la lista (Room) o la ubicación del usuario (GPS)
-        combine(repository.listarVisibles(), UbicacionProvider.ubicacion) { lista, _ -> lista.sortedBy { distanciaKm(it) } }
+        repository.listarVisibles()
+            .map { lista -> lista.sortedBy { distanciaKm(it) } }
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5000),
@@ -84,8 +83,7 @@ class EventosViewModel(application: Application) : AndroidViewModel(application)
      * Distancia desde el usuario hasta el recinto del evento.
      */
     fun distanciaKm(evento: EventoConRecinto): Double {
-        val usuario = UbicacionProvider.actual()
-        return CalculadoraTiempos.distanciaDesdeUsuarioKm(evento.latitud, evento.longitud, usuario.latitud, usuario.longitud)
+        return CalculadoraTiempos.distanciaDesdeUsuarioKm(evento.latitud, evento.longitud)
     }
 
     /**
