@@ -6,7 +6,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.redpatrimonial.database.DatabaseProvider
 import com.example.redpatrimonial.model.AperturaEspecial
 import com.example.redpatrimonial.model.EstadoApertura
 import com.example.redpatrimonial.model.Evento
@@ -27,9 +26,8 @@ import kotlinx.coroutines.launch
  */
 class EncargadoViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val baseDatos = DatabaseProvider.obtenerBaseDatos(application)
-    private val recintoRepository = RecintoRepository(baseDatos.recintoDao())
-    private val eventoRepository = EventoRepository(baseDatos.eventoDao())
+    private val recintoRepository = RecintoRepository.crear(application)
+    private val eventoRepository = EventoRepository.crear(application)
 
     var recinto by mutableStateOf<Recinto?>(null)
         private set

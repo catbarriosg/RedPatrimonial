@@ -37,7 +37,7 @@ class RutasViewModel(application: Application) : AndroidViewModel(application) {
 
     private val baseDatos = DatabaseProvider.obtenerBaseDatos(application)
     private val rutaRepository = RutaRepository(baseDatos.rutaDao())
-    private val recintoRepository = RecintoRepository(baseDatos.recintoDao())
+    private val recintoRepository = RecintoRepository.crear(application)
     private val visitaRepository = VisitaRepository(baseDatos.visitaDao())
 
     val rutasOficiales: StateFlow<List<RutaConParadas>> =

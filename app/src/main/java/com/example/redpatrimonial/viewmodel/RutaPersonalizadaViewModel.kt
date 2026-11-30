@@ -29,7 +29,7 @@ class RutaPersonalizadaViewModel(application: Application) : AndroidViewModel(ap
 
     private val baseDatos = DatabaseProvider.obtenerBaseDatos(application)
     private val rutaRepository = RutaRepository(baseDatos.rutaDao())
-    private val recintoRepository = RecintoRepository(baseDatos.recintoDao())
+    private val recintoRepository = RecintoRepository.crear(application)
 
     val recintos: StateFlow<List<Recinto>> =
         recintoRepository.listar().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())

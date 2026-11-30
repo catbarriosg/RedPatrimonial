@@ -6,13 +6,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.redpatrimonial.database.DatabaseProvider
 import com.example.redpatrimonial.model.EstadoApertura
 import com.example.redpatrimonial.model.Recinto
 import com.example.redpatrimonial.repository.RecintoRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /**
  * Búsqueda y filtros de recintos (CU-02).
@@ -20,9 +20,25 @@ import kotlinx.coroutines.flow.stateIn
  */
 class BuscadorViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val repository = RecintoRepository(
-        DatabaseProvider.obtenerBaseDatos(application).recintoDao()
-    )
+    private val repository = RecintoRepository.crear(application)
+
+    // true si no se pudo actualizar desde el servidor: la pantalla sigue con los datos guardados en Room
+    var avisoSinConexion by mutableStateOf(false)
+        private set
+
+    init {
+        refrescar()
+    }
+
+    /**
+     * Pide al repositorio los datos actualizados de ms-recintos. Room avisa los cambios a la pantalla solo.
+     * forzar = true salta la espera de un minuto entre descargas (por ejemplo, un botón "reintentar").
+     */
+    fun refrescar(forzar: Boolean = false) {
+        viewModelScope.launch {
+            avisoSinConexion = repository.refrescar(forzar).isFailure
+        }
+    }
 
     val recintos: StateFlow<List<Recinto>> =
         repository.listar().stateIn(

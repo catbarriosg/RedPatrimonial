@@ -3,6 +3,7 @@ package com.example.redpatrimonial.dao
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Transaction
 import com.example.redpatrimonial.model.Evento
 import com.example.redpatrimonial.model.EventoConRecinto
 import kotlinx.coroutines.flow.Flow
@@ -80,4 +81,16 @@ interface EventoDao {
      */
     @Query("UPDATE eventos SET visible = :visible WHERE id = :id")
     suspend fun eventoCambiarVisibilidad(id: Int, visible: Boolean)
+
+    @Query("DELETE FROM eventos")
+    suspend fun eventoBorrarTodos()
+
+    /**
+     * Reemplaza la caché de eventos por la lista que llegó del backend, en una sola transacción.
+     */
+    @Transaction
+    suspend fun eventoReemplazarTodos(eventos: List<Evento>) {
+        eventoBorrarTodos()
+        eventoAlmacenarTodos(eventos)
+    }
 }

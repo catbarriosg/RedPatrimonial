@@ -32,7 +32,7 @@ class GuiaViewModel(application: Application) : AndroidViewModel(application) {
 
     private val baseDatos = DatabaseProvider.obtenerBaseDatos(application)
     private val visitaRepository = VisitaRepository(baseDatos.visitaDao())
-    private val recintoRepository = RecintoRepository(baseDatos.recintoDao())
+    private val recintoRepository = RecintoRepository.crear(application)
     private val usuarioRepository = UsuarioRepository(baseDatos.usuarioDao())
 
     val recintos: StateFlow<List<Recinto>> =

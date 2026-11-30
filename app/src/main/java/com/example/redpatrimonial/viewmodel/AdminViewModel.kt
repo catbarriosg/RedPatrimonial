@@ -26,9 +26,18 @@ import kotlinx.coroutines.launch
 class AdminViewModel(application: Application) : AndroidViewModel(application) {
 
     private val baseDatos = DatabaseProvider.obtenerBaseDatos(application)
-    private val recintoRepository = RecintoRepository(baseDatos.recintoDao())
-    private val eventoRepository = EventoRepository(baseDatos.eventoDao())
+    private val recintoRepository = RecintoRepository.crear(application)
+    private val eventoRepository = EventoRepository.crear(application)
     private val usuarioRepository = UsuarioRepository(baseDatos.usuarioDao())
+
+    init {
+        // La moderación necesita también los eventos ocultos (/api/eventos/todos, con token).
+        // Si no hay token o red, falla y la pantalla sigue con la caché de Room.
+        viewModelScope.launch {
+            recintoRepository.refrescar()
+            eventoRepository.refrescar(incluirOcultos = true)
+        }
+    }
 
     val recintos: StateFlow<List<Recinto>> =
         recintoRepository.listar().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())

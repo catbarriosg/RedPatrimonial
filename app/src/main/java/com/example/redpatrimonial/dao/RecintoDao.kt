@@ -3,6 +3,7 @@ package com.example.redpatrimonial.dao
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import com.example.redpatrimonial.model.AperturaEspecial
 import com.example.redpatrimonial.model.EstadoApertura
@@ -89,4 +90,23 @@ interface RecintoDao {
      */
     @Query("SELECT * FROM aperturas_especiales WHERE idRecinto = :idRecinto ORDER BY fecha")
     fun aperturaListar(idRecinto: Int): Flow<List<AperturaEspecial>>
+
+    /**
+     * Lista completa de recintos (incluye inactivos), para conservar horarios al refrescar desde la API.
+     */
+    @Query("SELECT * FROM recintos")
+    suspend fun recintoListarTodosUnaVez(): List<Recinto>
+
+    @Query("DELETE FROM recintos")
+    suspend fun recintoBorrarTodos()
+
+    /**
+     * Reemplaza la caché de recintos por la lista que llegó del backend.
+     * @Transaction: borrar e insertar ocurren juntos; la pantalla nunca ve la tabla vacía.
+     */
+    @Transaction
+    suspend fun recintoReemplazarTodos(recintos: List<Recinto>) {
+        recintoBorrarTodos()
+        recintoAlmacenarTodos(recintos)
+    }
 }

@@ -19,6 +19,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.redpatrimonial.model.EventoConRecinto
 import com.example.redpatrimonial.navigation.Routes
+import com.example.redpatrimonial.ui.components.AvisoSinConexion
 import com.example.redpatrimonial.ui.components.Encabezado
 import com.example.redpatrimonial.ui.components.Etiqueta
 import com.example.redpatrimonial.ui.components.ImagenPlaceholder
@@ -42,6 +43,11 @@ fun EventosScreen(
         Encabezado(
             titulo = "Eventos cercanos",
             subtitulo = "Actividades litúrgicas, musicales y culturales en tu zona"
+        )
+
+        AvisoSinConexion(
+            visible = eventosViewModel.avisoSinConexion,
+            onReintentar = { eventosViewModel.refrescar(forzar = true) }
         )
 
         LazyRow(
