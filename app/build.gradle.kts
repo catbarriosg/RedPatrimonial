@@ -17,6 +17,18 @@ val propiedadesLocales = Properties().apply {
 val hostDebug: String = propiedadesLocales.getProperty("api.host.debug", "10.0.2.2")
 val hostRelease: String = propiedadesLocales.getProperty("api.host.release", "10.0.2.2")
 
+// Firma del APK release. keystore.properties (en la raíz, fuera del repo) tiene:
+//   storeFile=C:/ruta/fuera/del/repo/red-patrimonial-release.jks
+//   storePassword=...
+//   keyAlias=redpatrimonial
+//   keyPassword=...
+// Si el archivo no existe, assembleRelease genera un APK sin firmar (app-release-unsigned.apk).
+val propiedadesFirma = Properties().apply {
+    val archivo = rootProject.file("keystore.properties")
+    if (archivo.exists()) archivo.inputStream().use { load(it) }
+}
+val hayFirmaRelease = propiedadesFirma.getProperty("storeFile") != null
+
 // Las tres URLs base de los microservicios, como constantes de BuildConfig
 fun com.android.build.api.dsl.ApplicationBuildType.urlsBackend(host: String) {
     buildConfigField("String", "URL_RECINTOS", "\"http://$host:8081/\"")
@@ -40,14 +52,29 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (hayFirmaRelease) {
+            create("release") {
+                storeFile = file(propiedadesFirma.getProperty("storeFile"))
+                storePassword = propiedadesFirma.getProperty("storePassword")
+                keyAlias = propiedadesFirma.getProperty("keyAlias")
+                keyPassword = propiedadesFirma.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             urlsBackend(hostDebug)
         }
         release {
             urlsBackend(hostRelease)
+            if (hayFirmaRelease) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+            // R8: reduce y ofusca el código. Las reglas keep están en src/main/keepRules/rules.keep
             optimization {
-                enable = false
+                enable = true
             }
         }
     }

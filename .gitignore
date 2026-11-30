@@ -15,3 +15,8 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Firma del APK release: nunca se sube la keystore ni sus claves
+*.jks
+*.keystore
+keystore.properties
