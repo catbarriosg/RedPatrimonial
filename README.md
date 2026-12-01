@@ -98,7 +98,19 @@ Al crear o editar una ruta, `ms-rutas` le pide a `ms-recintos` las coordenadas d
   api.host.debug=10.0.2.2          # emulador (por defecto)
   api.host.release=192.168.1.50    # IP del PC en la red local, para el APK release
   ```
-- En un teléfono físico con build debug se puede usar `api.host.debug=localhost` y `adb reverse tcp:8081 tcp:8081` (lo mismo con 8082 y 8083).
+- **Si la app no llega al backend** (aviso "Sin conexión" con los servicios levantados), se puede usar `adb reverse`, que redirige los puertos del dispositivo al PC por el cable USB o la conexión del emulador:
+  1. Agregar `api.host.debug=localhost` en `local.properties` y volver a instalar la app (build debug).
+  2. Con el emulador o teléfono conectado, ejecutar:
+     ```powershell
+     adb reverse tcp:8081 tcp:8081; adb reverse tcp:8082 tcp:8082; adb reverse tcp:8083 tcp:8083
+     ```
+  3. Comprobar con `adb reverse --list`. La redirección se pierde al reiniciar el emulador o desconectar el teléfono; hay que repetir el paso 2.
+
+  Sirve en dos casos:
+  - **Teléfono físico con build debug**, sin tener que configurar la IP del PC.
+  - **Emuladores donde `10.0.2.2` no responde a la app**: en un emulador con API 37 la app quedaba en timeout hacia `10.0.2.2` aunque el puerto respondía desde `adb shell`; con `adb reverse` + `localhost` funcionó.
+
+  Para volver a la configuración normal, quitar la línea de `local.properties` y ejecutar `adb reverse --remove-all`.
 - Android solo permite HTTP sin cifrar hacia esos hosts (`network_security_config` generado por Gradle).
 - La sesión queda guardada al cerrar la app. Si el backend responde 401, la app cierra la sesión y vuelve al login.
 - Las visitas por QR y los favoritos quedan solo en el teléfono.
