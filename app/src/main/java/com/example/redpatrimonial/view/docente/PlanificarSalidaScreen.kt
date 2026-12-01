@@ -101,9 +101,10 @@ fun PlanificarSalidaScreen(
 
             MensajeError(docenteViewModel.mensajeError)
             BotonPrincipal(
-                texto = "Guardar salida",
+                texto = if (docenteViewModel.guardando) "Guardando…" else "Guardar salida",
+                enabled = !docenteViewModel.guardando,
                 onClick = {
-                    if (docenteViewModel.planificar(usuario.id)) {
+                    docenteViewModel.planificar(usuario.id) {
                         navController.navigate(Routes.MIS_SOLICITUDES) {
                             popUpTo(Routes.PANEL_DOCENTE)
                         }

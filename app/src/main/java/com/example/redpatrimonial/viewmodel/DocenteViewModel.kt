@@ -6,7 +6,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.redpatrimonial.database.DatabaseProvider
 import com.example.redpatrimonial.model.ParadaRuta
 import com.example.redpatrimonial.model.Recinto
 import com.example.redpatrimonial.model.Rol
@@ -14,6 +13,7 @@ import com.example.redpatrimonial.model.Ruta
 import com.example.redpatrimonial.model.SalidaPedagogica
 import com.example.redpatrimonial.model.SolicitudGuia
 import com.example.redpatrimonial.model.Usuario
+import com.example.redpatrimonial.network.mensajeParaUsuario
 import com.example.redpatrimonial.repository.RecintoRepository
 import com.example.redpatrimonial.repository.RutaRepository
 import com.example.redpatrimonial.repository.UsuarioRepository
@@ -31,11 +31,10 @@ import kotlinx.coroutines.launch
  */
 class DocenteViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val baseDatos = DatabaseProvider.obtenerBaseDatos(application)
-    private val visitaRepository = VisitaRepository(baseDatos.visitaDao())
-    private val rutaRepository = RutaRepository(baseDatos.rutaDao())
-    private val recintoRepository = RecintoRepository(baseDatos.recintoDao())
-    private val usuarioRepository = UsuarioRepository(baseDatos.usuarioDao())
+    private val visitaRepository = VisitaRepository.crear(application)
+    private val rutaRepository = RutaRepository.crear(application)
+    private val recintoRepository = RecintoRepository.crear(application)
+    private val usuarioRepository = UsuarioRepository.crear(application)
 
     val rutas: StateFlow<List<Ruta>> =
         combine(rutaRepository.listarOficiales(), rutaRepository.listarPersonalizadas()) { oficiales, propias ->
@@ -70,14 +69,23 @@ class DocenteViewModel(application: Application) : AndroidViewModel(application)
     var mensajeError by mutableStateOf<String?>(null)
         private set
 
+    // true mientras se espera la respuesta del servidor; la pantalla desactiva el botón
+    var guardando by mutableStateOf(false)
+        private set
+
     private var cargado = false
 
     /**
-     * Empieza a observar las salidas y solicitudes del docente. La bandera cargado evita repetirlo.
+     * Empieza a observar las salidas y solicitudes del docente y las actualiza desde ms-rutas
+     * (también las rutas, para elegir la de la salida). La bandera cargado evita repetirlo.
      */
     fun cargar(idDocente: Int) {
         if (cargado) return
         cargado = true
+        viewModelScope.launch {
+            rutaRepository.refrescar()
+            visitaRepository.refrescarDocente(idDocente)
+        }
         viewModelScope.launch {
             visitaRepository.listarSalidas(idDocente).collect { salidas = it }
         }
@@ -105,10 +113,11 @@ class DocenteViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /**
-     * Valida el formulario y guarda la salida (y la solicitud de guía si se pidió).
-     * Devuelve true si se guardó. Las validaciones van en orden dentro del when y se muestra la primera que falla.
+     * Valida el formulario y guarda la salida en ms-rutas (y la solicitud de guía si se pidió).
+     * Si el servidor la acepta llama a onExito. Las validaciones van en orden dentro del when
+     * y se muestra la primera que falla; las reglas del backend llegan como mensajeError.
      */
-    fun planificar(idDocente: Int): Boolean {
+    fun planificar(idDocente: Int, onExito: () -> Unit) {
         val grupo = tamanoGrupo.toIntOrNull()
         val ruta = idRuta
         when {
@@ -128,13 +137,19 @@ class DocenteViewModel(application: Application) : AndroidViewModel(application)
                     nivelEducativo = nivelEducativo.trim(),
                     observaciones = observaciones.trim()
                 )
-                viewModelScope.launch {
-                    visitaRepository.planificarSalida(salida, solicitarGuia, idRecintoGuia ?: 0, comentario.trim())
-                }
+                val conGuia = solicitarGuia
+                val idRecinto = idRecintoGuia ?: 0
+                val texto = comentario.trim()
+                guardando = true
                 mensajeError = null
-                return true
+                viewModelScope.launch {
+                    val resultado = visitaRepository.planificarSalida(salida, conGuia, idRecinto, texto)
+                    guardando = false
+                    resultado
+                        .onSuccess { onExito() }
+                        .onFailure { mensajeError = it.mensajeParaUsuario() }
+                }
             }
         }
-        return false
     }
 }

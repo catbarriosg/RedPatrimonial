@@ -9,4 +9,6 @@ import java.util.List;
 @Repository
 public interface HorarioRepository extends JpaRepository<Horario, Long> {
     List<Horario> findByRecintoIdOrderByDiaSemanaAsc(Long idRecinto);
+
+    void deleteByRecintoId(Long idRecinto);
 }

@@ -3,6 +3,7 @@ package com.example.redpatrimonial.navigation
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -34,6 +35,16 @@ fun AppNavigation() {
 
     // La sesión vive a nivel de la Activity para que todas las pantallas vean al mismo usuario
     val sesionViewModel: SesionViewModel = viewModel()
+
+    // Si el backend rechazó el token (401), la sesión ya se cerró: se lleva al login dejando solo el inicio
+    // para que "atrás" no vuelva a una pantalla privada
+    LaunchedEffect(sesionViewModel.sesionExpirada) {
+        if (sesionViewModel.sesionExpirada) {
+            navController.navigate(Routes.LOGIN) {
+                popUpTo(Routes.INICIO)
+            }
+        }
+    }
 
     val entradaActual by navController.currentBackStackEntryAsState()
     val rutaActual = entradaActual?.destination?.route

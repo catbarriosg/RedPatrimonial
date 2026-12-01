@@ -7,10 +7,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.redpatrimonial.database.DatabaseProvider
 import com.example.redpatrimonial.model.Recinto
 import com.example.redpatrimonial.model.Ruta
 import com.example.redpatrimonial.model.TipoRuta
+import com.example.redpatrimonial.network.mensajeParaUsuario
 import com.example.redpatrimonial.repository.RecintoRepository
 import com.example.redpatrimonial.repository.RutaRepository
 import com.example.redpatrimonial.util.CalculadoraTiempos
@@ -27,9 +27,8 @@ import kotlinx.coroutines.launch
  */
 class RutaPersonalizadaViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val baseDatos = DatabaseProvider.obtenerBaseDatos(application)
-    private val rutaRepository = RutaRepository(baseDatos.rutaDao())
-    private val recintoRepository = RecintoRepository(baseDatos.recintoDao())
+    private val rutaRepository = RutaRepository.crear(application)
+    private val recintoRepository = RecintoRepository.crear(application)
 
     val recintos: StateFlow<List<Recinto>> =
         recintoRepository.listar().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -91,6 +90,8 @@ class RutaPersonalizadaViewModel(application: Application) : AndroidViewModel(ap
      * Valida y guarda la ruta con sus paradas.
      * tipo indica si es OFICIAL o PERSONALIZADA. Si no se escribió descripción, se usan los nombres de las paradas.
      * Al terminar llama a onGuardada con el id nuevo, para que la pantalla navegue al detalle de la ruta.
+     * Con sesión la ruta se crea en ms-rutas, que recalcula la distancia real; sin sesión queda en el teléfono.
+     * Si el servidor la rechaza, se muestra el motivo y la selección se conserva para reintentar.
      */
     fun guardar(tipo: TipoRuta, idUsuario: Int?, onGuardada: (Int) -> Unit) {
         when {
@@ -109,11 +110,14 @@ class RutaPersonalizadaViewModel(application: Application) : AndroidViewModel(ap
                 )
                 val ids = seleccionados.map { it.id }
                 viewModelScope.launch {
-                    val idRuta = rutaRepository.guardar(ruta, ids)
-                    seleccionados.clear()
-                    nombre = ""
-                    descripcion = ""
-                    onGuardada(idRuta)
+                    rutaRepository.guardar(ruta, ids)
+                        .onSuccess { idRuta ->
+                            seleccionados.clear()
+                            nombre = ""
+                            descripcion = ""
+                            onGuardada(idRuta)
+                        }
+                        .onFailure { mensajeError = it.mensajeParaUsuario() }
                 }
             }
         }

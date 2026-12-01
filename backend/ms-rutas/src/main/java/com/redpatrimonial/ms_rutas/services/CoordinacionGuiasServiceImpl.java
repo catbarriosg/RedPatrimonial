@@ -2,6 +2,7 @@ package com.redpatrimonial.ms_rutas.services;
 
 import com.redpatrimonial.ms_rutas.dtos.AsignacionDTO;
 import com.redpatrimonial.ms_rutas.dtos.RespuestaDTO;
+import com.redpatrimonial.ms_rutas.dtos.SolicitudResumenDTO;
 import com.redpatrimonial.ms_rutas.enums.EstadoSolicitud;
 import com.redpatrimonial.ms_rutas.enums.RespuestaAsignacion;
 import com.redpatrimonial.ms_rutas.exceptions.RecursoNoEncontradoException;
@@ -21,7 +22,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 
 // CU-13 a CU-14 y CU-20 a CU-23: solicitudes, asignaciones, disponibilidad y agenda de guías
 @Service
@@ -47,6 +50,55 @@ public class CoordinacionGuiasServiceImpl implements CoordinacionGuiasService {
             return solicitudRepository.findByIdRecintoOrderBySalidaFechaAsc(idRecinto);
         }
         return solicitudRepository.findByEstadoOrderBySalidaFechaAsc(estado != null ? estado : EstadoSolicitud.PENDIENTE);
+    }
+
+    /**
+     * Solicitudes con el estado combinado de su última asignación (ver SolicitudResumenDTO).
+     * - idGuia: las solicitudes cuya asignación vigente es de ese guía (pendientes de respuesta o aceptadas).
+     * - idDocente / idRecinto: igual que listarSolicitudes.
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public List<SolicitudResumenDTO> listarResumen(Long idDocente, Long idRecinto, Long idGuia) {
+        if (idGuia != null) {
+            return asignacionRepository.findByIdGuiaOrderByFechaAsignacionDesc(idGuia).stream()
+                    .map(AsignacionRecorrido::getSolicitud)
+                    .distinct()
+                    .map(this::resumir)
+                    .filter(r -> idGuia.equals(r.idGuia()))
+                    .sorted(Comparator.comparing(SolicitudResumenDTO::fecha).thenComparing(SolicitudResumenDTO::horaInicio))
+                    .toList();
+        }
+        return listarSolicitudes(idDocente, idRecinto, null).stream().map(this::resumir).toList();
+    }
+
+    private SolicitudResumenDTO resumir(SolicitudGuia solicitud) {
+        SalidaPedagogica salida = solicitud.getSalida();
+        String estado = solicitud.getEstado().name();
+        Long idGuia = null;
+        if (solicitud.getEstado() == EstadoSolicitud.ASIGNADA) {
+            Optional<AsignacionRecorrido> ultima = asignacionRepository.findFirstBySolicitudIdOrderByIdDesc(solicitud.getId());
+            if (ultima.isPresent()) {
+                idGuia = ultima.get().getIdGuia();
+                if (ultima.get().getRespuesta() == RespuestaAsignacion.ACEPTADA) {
+                    estado = "ACEPTADA";
+                }
+            }
+        }
+        return new SolicitudResumenDTO(
+                solicitud.getId(),
+                salida.getId(),
+                salida.getIdDocente(),
+                solicitud.getIdRecinto(),
+                salida.getRuta().getId(),
+                salida.getFecha(),
+                salida.getHoraInicio(),
+                salida.getTamanoGrupo(),
+                solicitud.getComentario(),
+                estado,
+                idGuia,
+                solicitud.getFechaSolicitud()
+        );
     }
 
     @Override

@@ -6,7 +6,7 @@ Todos los datos son sintéticos.
 El repositorio tiene dos partes:
 
 - `app/`: aplicación Android en Kotlin con Jetpack Compose, MVVM, Navigation, Room y lectura de QR con CameraX + ML Kit.
-- `backend/`: tres microservicios Spring Boot 3.5 con MySQL. En la Prueba 2 la app **no** se conecta al backend; se conectará en la Prueba 3 con Retrofit.
+- `backend/`: tres microservicios Spring Boot 3.5 con MySQL. Desde la Prueba 3 la app se conecta a ellos con Retrofit y usa Room como caché (funciona sin conexión con los datos guardados).
 
 ## Ejecutar la app
 
@@ -74,9 +74,65 @@ Pruebas (usan H2 en memoria, no necesitan MySQL): `./mvnw test` dentro de cada s
 | ms-usuarios | `/api/auth/login`, `/api/usuarios`, `/api/roles`, `/api/docentes`, `/api/guias` |
 | ms-rutas | `/api/rutas`, `/api/salidas`, `/api/solicitudes`, `/api/asignaciones`, `/api/guias/{id}/disponibilidad`, `/api/guias/{id}/agenda` |
 
-### Pendiente para la Prueba 3
+Endpoints agregados en la Prueba 3: `PUT /api/recintos/{id}/horarios` (reemplaza el horario semanal) y `GET /api/solicitudes/resumen` (solicitud con el estado de su asignación y el guía).
 
-- Conectar la app a los microservicios con Retrofit, usando Room como caché.
-- Mapa real y ubicación GPS del usuario (hoy se simula en la Plaza de Armas).
-- Autenticación con token entre app y backend, y llamadas entre microservicios (por ejemplo, que `ms-rutas` consulte las coordenadas de `ms-recintos`).
-- APK firmado en modo release.
+## Prueba 3
+
+El detalle del plan está en `docs/PLAN_PRUEBA3.md`.
+
+### Autenticación con token (JWT)
+
+- `POST /api/auth/login` (ms-usuarios) devuelve los datos del usuario y un `token` JWT (HS256, 8 horas).
+- La app lo envía en `Authorization: Bearer <token>`. Los tres servicios lo validan con el mismo secreto, configurado en la variable `JWT_SECRET` (por defecto trae uno solo para desarrollo).
+- Sin token solo se puede leer el catálogo: recintos, eventos visibles, comunas, tipos y rutas. Sin token o con token vencido: 401. Rol sin permiso: 403.
+- En Swagger, el botón **Authorize** permite pegar el token del login.
+
+### Llamada entre microservicios
+
+Al crear o editar una ruta, `ms-rutas` le pide a `ms-recintos` las coordenadas de cada parada y calcula la distancia y los minutos caminando (variable `RECINTOS_URL`, por defecto `http://localhost:8081`). Si `ms-recintos` no responde, devuelve 503.
+
+### Conexión de la app
+
+- Las URLs del backend salen de `local.properties` (no se sube al repo):
+  ```properties
+  api.host.debug=10.0.2.2          # emulador (por defecto)
+  api.host.release=192.168.1.50    # IP del PC en la red local, para el APK release
+  ```
+- **Si la app no llega al backend** (aviso "Sin conexión" con los servicios levantados), se puede usar `adb reverse`, que redirige los puertos del dispositivo al PC por el cable USB o la conexión del emulador:
+  1. Agregar `api.host.debug=localhost` en `local.properties` y volver a instalar la app (build debug).
+  2. Con el emulador o teléfono conectado, ejecutar:
+     ```powershell
+     adb reverse tcp:8081 tcp:8081; adb reverse tcp:8082 tcp:8082; adb reverse tcp:8083 tcp:8083
+     ```
+  3. Comprobar con `adb reverse --list`. La redirección se pierde al reiniciar el emulador o desconectar el teléfono; hay que repetir el paso 2.
+
+  Sirve en dos casos:
+  - **Teléfono físico con build debug**, sin tener que configurar la IP del PC.
+  - **Emuladores donde `10.0.2.2` no responde a la app**: en un emulador con API 37 la app quedaba en timeout hacia `10.0.2.2` aunque el puerto respondía desde `adb shell`; con `adb reverse` + `localhost` funcionó.
+
+  Para volver a la configuración normal, quitar la línea de `local.properties` y ejecutar `adb reverse --remove-all`.
+- Android solo permite HTTP sin cifrar hacia esos hosts (`network_security_config` generado por Gradle).
+- La sesión queda guardada al cerrar la app. Si el backend responde 401, la app cierra la sesión y vuelve al login.
+- Las visitas por QR y los favoritos quedan solo en el teléfono.
+- **Galería (CU-03):** la ficha muestra las fotos de `GET /api/recintos/{id}/multimedia`. Son fotos reales de Wikimedia Commons (CC BY-SA), cargadas por `GaleriaInicial` en ms-recintos, con autor y licencia bajo cada imagen. Sin conexión se ven recuadros de referencia.
+- **Aperturas especiales (CU-04):** son públicas (`GET /api/recintos/{id}/aperturas`), así que el visitante ve las que programó el encargado desde su teléfono.
+- **Notificaciones de novedades (CU-07, simulado):** no hay servicio push. Al sincronizar, si un recinto en favoritos tiene un evento o una apertura especial nueva, la app muestra una notificación local. Requiere el permiso de notificaciones, que se pide al abrir la app en Android 13 o superior.
+
+### APK firmado (release)
+
+1. Crear la keystore **fuera del repositorio** (pide nombre y contraseñas):
+   ```bash
+   keytool -genkeypair -v -keystore C:/claves/red-patrimonial-release.jks -alias redpatrimonial -keyalg RSA -keysize 2048 -validity 10000
+   ```
+2. Crear `keystore.properties` en la raíz del proyecto (está en `.gitignore`):
+   ```properties
+   storeFile=C:/claves/red-patrimonial-release.jks
+   storePassword=...
+   keyAlias=redpatrimonial
+   keyPassword=...
+   ```
+3. Configurar `api.host.release` en `local.properties` con la IP del PC donde corre el backend, en la misma red Wi-Fi que el teléfono.
+4. Generar el APK: `./gradlew :app:assembleRelease`. Queda en `app/build/outputs/apk/release/app-release.apk`. Sin `keystore.properties` se genera `app-release-unsigned.apk`.
+5. Instalar en el teléfono: `adb install app/build/outputs/apk/release/app-release.apk`.
+
+El release activa R8 (reduce y ofusca el código). Las reglas keep para los DTOs de Gson y los modelos de Room están en `app/src/main/keepRules/rules.keep`.

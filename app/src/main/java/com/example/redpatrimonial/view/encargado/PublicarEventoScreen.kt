@@ -69,9 +69,10 @@ fun PublicarEventoScreen(
 
             MensajeError(encargadoViewModel.mensajeError)
             BotonPrincipal(
-                texto = "Publicar",
+                texto = if (encargadoViewModel.guardando) "Publicando…" else "Publicar",
+                enabled = !encargadoViewModel.guardando,
                 onClick = {
-                    if (encargadoViewModel.publicarEvento(usuario.id)) {
+                    encargadoViewModel.publicarEvento(usuario.id) {
                         navController.navigate(Routes.EVENTOS) {
                             popUpTo(Routes.PANEL_ENCARGADO)
                         }

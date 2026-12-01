@@ -82,7 +82,7 @@ fun CambiarEstadoScreen(
                     Text(estado.etiqueta)
                 }
             }
-            BotonPrincipal(texto = "Guardar estado", onClick = { encargadoViewModel.guardarEstado() })
+            BotonPrincipal(texto = "Guardar estado", enabled = !encargadoViewModel.guardando, onClick = { encargadoViewModel.guardarEstado() })
 
             MensajeError(encargadoViewModel.mensajeError)
             encargadoViewModel.mensajeExito?.let { Text(it, color = VerdeExito) }
@@ -99,7 +99,7 @@ fun CambiarEstadoScreen(
                 CampoTexto(encargadoViewModel.aperturaFin, { encargadoViewModel.aperturaFin = it }, "Hasta", Modifier.weight(1f), ejemplo = "18:00")
             }
             CampoTexto(encargadoViewModel.aperturaMotivo, { encargadoViewModel.aperturaMotivo = it }, "Motivo", ejemplo = "Visita de delegación escolar")
-            BotonDorado(texto = "Programar apertura", onClick = { encargadoViewModel.programarApertura() })
+            BotonDorado(texto = "Programar apertura", enabled = !encargadoViewModel.guardando, onClick = { encargadoViewModel.programarApertura() })
 
             if (encargadoViewModel.aperturas.isNotEmpty()) {
                 TituloSeccion("Aperturas programadas")

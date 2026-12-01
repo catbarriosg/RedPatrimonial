@@ -27,6 +27,9 @@ interface UsuarioDao {
     @Query("SELECT * FROM usuarios WHERE mail = :mail AND pass = :pass LIMIT 1")
     suspend fun usuarioValidar(mail: String, pass: String): Usuario?
 
+    @Query("SELECT * FROM usuarios WHERE mail = :mail LIMIT 1")
+    suspend fun usuarioObtenerPorMail(mail: String): Usuario?
+
     /**
      * Usuarios de un rol, por ejemplo todos los guías para asignar uno.
      */

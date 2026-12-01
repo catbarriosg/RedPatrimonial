@@ -2,6 +2,7 @@ package com.example.redpatrimonial.dao
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import com.example.redpatrimonial.model.ParadaRuta
@@ -77,6 +78,58 @@ interface RutaDao {
         }
         paradaAlmacenarTodas(paradas)
         return idRuta
+    }
+
+    // ---- Caché del servidor ----
+    // Las rutas que vienen de ms-rutas usan el id del servidor (positivo).
+    // Las rutas que un visitante crea sin sesión solo existen en el teléfono y usan ids negativos,
+    // así nunca chocan con un id del servidor y refrescar no las borra.
+
+    @Query("SELECT MIN(id) FROM rutas")
+    suspend fun rutaIdMinimo(): Int?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun rutaReemplazar(ruta: Ruta)
+
+    @Query("DELETE FROM paradas_ruta WHERE idRuta > 0")
+    suspend fun paradaBorrarDelServidor()
+
+    @Query("DELETE FROM rutas WHERE id > 0")
+    suspend fun rutaBorrarDelServidor()
+
+    /**
+     * Guarda una ruta local (visitante sin sesión) con el siguiente id negativo: -1, -2, ...
+     */
+    @Transaction
+    suspend fun rutaAlmacenarLocal(ruta: Ruta, idsRecintos: List<Int>): Int {
+        val idRuta = minOf(rutaIdMinimo() ?: 0, 0) - 1
+        rutaAlmacenar(ruta.copy(id = idRuta))
+        paradaAlmacenarTodas(idsRecintos.mapIndexed { indice, idRecinto ->
+            ParadaRuta(idRuta = idRuta, idRecinto = idRecinto, orden = indice + 1)
+        })
+        return idRuta
+    }
+
+    /**
+     * Guarda (o reemplaza) una ruta que devolvió el servidor, con sus paradas.
+     */
+    @Transaction
+    suspend fun rutaGuardarDelServidor(ruta: Ruta, paradas: List<ParadaRuta>) {
+        paradaEliminarPorRuta(ruta.id)
+        rutaReemplazar(ruta)
+        paradaAlmacenarTodas(paradas)
+    }
+
+    /**
+     * Reemplaza todas las rutas del servidor (ids positivos) por las recién descargadas.
+     * Las rutas locales de visitantes (ids negativos) no se tocan.
+     */
+    @Transaction
+    suspend fun rutaReemplazarDelServidor(rutas: List<Ruta>, paradas: List<ParadaRuta>) {
+        paradaBorrarDelServidor()
+        rutaBorrarDelServidor()
+        rutas.forEach { rutaReemplazar(it) }
+        paradaAlmacenarTodas(paradas)
     }
 
     /**

@@ -53,6 +53,13 @@ public class GlobalExceptionHandler {
     }
 
     // 3. Violación de una restricción única en la base de datos
+    // Otro microservicio (ms-recintos) no respondió
+    @ExceptionHandler(ServicioNoDisponibleException.class)
+    public ResponseEntity<Map<String, Object>> handleServicioNoDisponible(ServicioNoDisponibleException ex) {
+        log.warn("[GlobalExceptionHandler] Servicio no disponible: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(crearRespuesta("SERVICIO_NO_DISPONIBLE", ex.getMessage()));
+    }
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, Object>> handleDuplicado(DataIntegrityViolationException ex) {
         log.error("[GlobalExceptionHandler] DataIntegrityViolation: {}", ex.getMessage());

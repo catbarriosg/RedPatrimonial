@@ -15,6 +15,7 @@ import androidx.navigation.NavController
 import com.example.redpatrimonial.model.TipoRuta
 import com.example.redpatrimonial.ui.components.BotonPrincipal
 import com.example.redpatrimonial.ui.components.Encabezado
+import com.example.redpatrimonial.ui.components.MensajeError
 import com.example.redpatrimonial.ui.components.TituloSeccion
 import com.example.redpatrimonial.ui.theme.RojoError
 import com.example.redpatrimonial.view.ArmadorDeRuta
@@ -43,6 +44,9 @@ fun RutasOficialesScreen(
             titulo = if (creando) "Nueva ruta oficial" else "Rutas oficiales",
             onVolver = { if (creando) creando = false else navController.popBackStack() }
         )
+        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+            MensajeError(rutasViewModel.mensajeError)
+        }
 
         if (creando) {
             ArmadorDeRuta(

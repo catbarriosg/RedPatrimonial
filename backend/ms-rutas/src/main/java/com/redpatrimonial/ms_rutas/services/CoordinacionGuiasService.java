@@ -2,6 +2,7 @@ package com.redpatrimonial.ms_rutas.services;
 
 import com.redpatrimonial.ms_rutas.dtos.AsignacionDTO;
 import com.redpatrimonial.ms_rutas.dtos.RespuestaDTO;
+import com.redpatrimonial.ms_rutas.dtos.SolicitudResumenDTO;
 import com.redpatrimonial.ms_rutas.enums.EstadoSolicitud;
 import com.redpatrimonial.ms_rutas.models.AsignacionRecorrido;
 import com.redpatrimonial.ms_rutas.models.DisponibilidadGuia;
@@ -11,6 +12,7 @@ import java.util.List;
 
 public interface CoordinacionGuiasService {
     List<SolicitudGuia> listarSolicitudes(Long idDocente, Long idRecinto, EstadoSolicitud estado);
+    List<SolicitudResumenDTO> listarResumen(Long idDocente, Long idRecinto, Long idGuia);
     SolicitudGuia obtenerSolicitud(Long id);
     SolicitudGuia rechazarSolicitud(Long id);
     AsignacionRecorrido asignarGuia(AsignacionDTO dto);

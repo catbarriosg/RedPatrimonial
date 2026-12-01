@@ -329,3 +329,32 @@ fun BotonDorado(texto: String, onClick: () -> Unit, modifier: Modifier = Modifie
         Text(texto, fontWeight = FontWeight.SemiBold)
     }
 }
+
+/**
+ * Aviso suave cuando no se pudo actualizar desde el servidor.
+ * La pantalla sigue funcionando con los datos guardados en Room; "Reintentar" vuelve a pedirlos.
+ * Si visible es false no dibuja nada, así la pantalla puede ponerlo siempre.
+ */
+@Composable
+fun AvisoSinConexion(visible: Boolean, onReintentar: () -> Unit, modifier: Modifier = Modifier) {
+    if (!visible) return
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(DoradoClaro)
+            .padding(start = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "Sin conexión con el servidor. Mostrando datos guardados.",
+            color = NaranjaAviso,
+            fontSize = 13.sp,
+            modifier = Modifier.weight(1f)
+        )
+        TextButton(onClick = onReintentar) {
+            Text("Reintentar", color = VerdePatrimonial, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}

@@ -21,6 +21,7 @@ import com.example.redpatrimonial.model.TipoRuta
 import com.example.redpatrimonial.navigation.Routes
 import com.example.redpatrimonial.ui.components.BotonDorado
 import com.example.redpatrimonial.ui.components.Encabezado
+import com.example.redpatrimonial.ui.components.MensajeError
 import com.example.redpatrimonial.ui.components.TituloSeccion
 import com.example.redpatrimonial.ui.theme.*
 import com.example.redpatrimonial.util.CalculadoraTiempos
@@ -52,14 +53,18 @@ fun RutaDetalleScreen(
             acciones = {
                 if (detalle?.ruta?.tipo == TipoRuta.PERSONALIZADA) {
                     IconButton(onClick = {
-                        rutasViewModel.eliminar(detalle.ruta.id)
-                        navController.popBackStack()
+                        // Solo se vuelve atrás si la ruta se eliminó (en el servidor si era de ahí)
+                        rutasViewModel.eliminar(detalle.ruta.id) { navController.popBackStack() }
                     }) {
                         Icon(Icons.Outlined.Delete, contentDescription = "Eliminar ruta", tint = RojoError)
                     }
                 }
             }
         )
+
+        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+            MensajeError(rutasViewModel.mensajeError)
+        }
 
         if (detalle == null) return
 

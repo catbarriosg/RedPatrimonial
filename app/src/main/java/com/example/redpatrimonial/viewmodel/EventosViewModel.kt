@@ -6,9 +6,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.redpatrimonial.database.DatabaseProvider
 import com.example.redpatrimonial.model.EventoConRecinto
 import com.example.redpatrimonial.repository.EventoRepository
+import com.example.redpatrimonial.repository.RecintoRepository
 import com.example.redpatrimonial.util.CalculadoraTiempos
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -23,9 +23,31 @@ import kotlinx.coroutines.launch
  */
 class EventosViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val repository = EventoRepository(
-        DatabaseProvider.obtenerBaseDatos(application).eventoDao()
-    )
+    private val repository = EventoRepository.crear(application)
+    private val recintoRepository = RecintoRepository.crear(application)
+
+    // true si no se pudo actualizar desde el servidor: la pantalla sigue con los datos guardados en Room
+    var avisoSinConexion by mutableStateOf(false)
+        private set
+
+    init {
+        refrescar()
+    }
+
+    /**
+     * Pide al repositorio los datos actualizados de ms-recintos. Room avisa los cambios a la pantalla solo.
+     * forzar = true salta la espera de un minuto entre descargas (por ejemplo, un botón "reintentar").
+     */
+    fun refrescar(forzar: Boolean = false) {
+        viewModelScope.launch {
+            // Primero los recintos: los eventos se muestran unidos a su recinto
+            val recintos = recintoRepository.refrescar(forzar)
+            val eventos = repository.refrescar(forzar = forzar)
+            avisoSinConexion = recintos.isFailure || eventos.isFailure
+            // CU-07: avisa si un recinto favorito programó una apertura especial
+            recintoRepository.refrescarAperturasDeFavoritos()
+        }
+    }
 
     val tipos = listOf("Liturgia", "Concierto", "Exposición", "Tour cultural", "Aviso")
 

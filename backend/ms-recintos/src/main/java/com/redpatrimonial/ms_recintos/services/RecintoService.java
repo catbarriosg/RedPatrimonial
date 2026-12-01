@@ -20,6 +20,7 @@ public interface RecintoService {
     List<AperturaEspecial> obtenerAperturas(Long idRecinto);
     Horario agregarHorario(Long idRecinto, Horario horario);
     List<Horario> obtenerHorarios(Long idRecinto);
+    List<Horario> reemplazarHorarios(Long idRecinto, List<Horario> horarios);
     Multimedia agregarMultimedia(Long idRecinto, Multimedia multimedia);
     List<Multimedia> obtenerMultimedia(Long idRecinto);
 }

@@ -7,12 +7,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.redpatrimonial.database.DatabaseProvider
 import com.example.redpatrimonial.model.DisponibilidadGuia
 import com.example.redpatrimonial.model.Recinto
 import com.example.redpatrimonial.model.Rol
 import com.example.redpatrimonial.model.SolicitudGuia
 import com.example.redpatrimonial.model.Usuario
+import com.example.redpatrimonial.network.mensajeParaUsuario
 import com.example.redpatrimonial.repository.RecintoRepository
 import com.example.redpatrimonial.repository.UsuarioRepository
 import com.example.redpatrimonial.repository.VisitaRepository
@@ -30,10 +30,9 @@ import kotlinx.coroutines.launch
  */
 class GuiaViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val baseDatos = DatabaseProvider.obtenerBaseDatos(application)
-    private val visitaRepository = VisitaRepository(baseDatos.visitaDao())
-    private val recintoRepository = RecintoRepository(baseDatos.recintoDao())
-    private val usuarioRepository = UsuarioRepository(baseDatos.usuarioDao())
+    private val visitaRepository = VisitaRepository.crear(application)
+    private val recintoRepository = RecintoRepository.crear(application)
+    private val usuarioRepository = UsuarioRepository.crear(application)
 
     val recintos: StateFlow<List<Recinto>> =
         recintoRepository.listar().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -73,11 +72,26 @@ class GuiaViewModel(application: Application) : AndroidViewModel(application) {
     private var cargado = false
 
     /**
-     * Empieza a observar las asignaciones por responder, la agenda y la disponibilidad del guía.
+     * Ejecuta una escritura en ms-rutas; si falla, mensajeError explica por qué
+     * (sin red, sin sesión, guía sin disponibilidad, solicitud ya respondida, etc.).
+     */
+    private fun ejecutar(accion: suspend () -> Result<Unit>, onExito: () -> Unit = {}) {
+        mensajeError = null
+        viewModelScope.launch {
+            accion()
+                .onSuccess { onExito() }
+                .onFailure { mensajeError = it.mensajeParaUsuario() }
+        }
+    }
+
+    /**
+     * Empieza a observar las asignaciones por responder, la agenda y la disponibilidad del guía,
+     * y las actualiza desde ms-rutas (si no hay red, se usa la caché).
      */
     fun cargarGuia(idGuia: Int) {
         if (cargado) return
         cargado = true
+        viewModelScope.launch { visitaRepository.refrescarGuia(idGuia) }
         viewModelScope.launch {
             visitaRepository.listarAsignacionesGuia(idGuia).collect { asignaciones = it }
         }
@@ -93,9 +107,7 @@ class GuiaViewModel(application: Application) : AndroidViewModel(application) {
      * El guía acepta o rechaza un recorrido asignado.
      */
     fun responder(solicitud: SolicitudGuia, acepta: Boolean) {
-        viewModelScope.launch {
-            visitaRepository.responderAsignacion(solicitud, acepta)
-        }
+        ejecutar({ visitaRepository.responderAsignacion(solicitud, acepta) })
     }
 
     /**
@@ -106,28 +118,24 @@ class GuiaViewModel(application: Application) : AndroidViewModel(application) {
             mensajeError = "Las horas deben tener el formato HH:MM y el inicio debe ser antes del término"
             return
         }
-        mensajeError = null
-        viewModelScope.launch {
-            visitaRepository.agregarDisponibilidad(
-                DisponibilidadGuia(
-                    idGuia = idGuia,
-                    diaSemana = diaElegido,
-                    horaInicio = horaInicio.trim(),
-                    horaFin = horaFin.trim()
-                )
-            )
+        val bloque = DisponibilidadGuia(
+            idGuia = idGuia,
+            diaSemana = diaElegido,
+            horaInicio = horaInicio.trim(),
+            horaFin = horaFin.trim()
+        )
+        ejecutar({ visitaRepository.agregarDisponibilidad(bloque) }) {
+            // Solo se limpia el formulario si el servidor guardó el bloque
+            horaInicio = ""
+            horaFin = ""
         }
-        horaInicio = ""
-        horaFin = ""
     }
 
     /**
      * Elimina un bloque de disponibilidad.
      */
     fun eliminarDisponibilidad(id: Int) {
-        viewModelScope.launch {
-            visitaRepository.eliminarDisponibilidad(id)
-        }
+        ejecutar({ visitaRepository.eliminarDisponibilidad(id) })
     }
 
     /**
@@ -141,6 +149,7 @@ class GuiaViewModel(application: Application) : AndroidViewModel(application) {
                 val primeraCarga = recintoEncargado == null && recinto != null
                 recintoEncargado = recinto
                 if (primeraCarga) {
+                    viewModelScope.launch { visitaRepository.refrescarRecinto(recinto.id) }
                     viewModelScope.launch {
                         visitaRepository.listarSolicitudesRecinto(recinto.id).collect { solicitudesRecinto = it }
                     }
@@ -158,19 +167,14 @@ class GuiaViewModel(application: Application) : AndroidViewModel(application) {
             mensajeError = "Elige un guía antes de asignar"
             return
         }
-        mensajeError = null
-        viewModelScope.launch {
-            visitaRepository.asignarGuia(idSolicitud, idGuia)
-        }
+        ejecutar({ visitaRepository.asignarGuia(idSolicitud, idGuia) })
     }
 
     /**
      * El encargado rechaza una solicitud pendiente.
      */
     fun rechazar(idSolicitud: Int) {
-        viewModelScope.launch {
-            visitaRepository.rechazarSolicitud(idSolicitud)
-        }
+        ejecutar({ visitaRepository.rechazarSolicitud(idSolicitud) })
     }
 
     /**

@@ -39,6 +39,12 @@ interface FavoritoDao {
     fun favoritoListar(): Flow<List<Favorito>>
 
     /**
+     * Ids de los recintos guardados en favoritos (una sola lectura). Lo usa el aviso de novedades (CU-07).
+     */
+    @Query("SELECT idRecinto FROM favoritos WHERE idRecinto IS NOT NULL")
+    suspend fun favoritoIdsRecintos(): List<Int>
+
+    /**
      * Los recintos guardados como favoritos. El INNER JOIN deja solo los recintos que tienen un favorito.
      */
     @Query("SELECT r.* FROM recintos r INNER JOIN favoritos f ON f.idRecinto = r.id ORDER BY f.id DESC")

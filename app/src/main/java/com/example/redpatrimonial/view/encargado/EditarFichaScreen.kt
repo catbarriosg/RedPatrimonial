@@ -56,12 +56,9 @@ fun EditarFichaScreen(
 
             MensajeError(encargadoViewModel.mensajeError)
             BotonPrincipal(
-                texto = "Guardar cambios",
-                onClick = {
-                    if (encargadoViewModel.guardarFicha()) {
-                        navController.popBackStack()
-                    }
-                }
+                texto = if (encargadoViewModel.guardando) "Guardando…" else "Guardar cambios",
+                enabled = !encargadoViewModel.guardando,
+                onClick = { encargadoViewModel.guardarFicha { navController.popBackStack() } }
             )
         }
     }

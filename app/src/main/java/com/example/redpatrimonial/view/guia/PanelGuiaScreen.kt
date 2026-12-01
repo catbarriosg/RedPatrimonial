@@ -58,6 +58,8 @@ fun PanelGuiaScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // Por ejemplo, si no hay conexión al responder una asignación
+            MensajeError(guiaViewModel.mensajeError)
             TarjetaAccion("Mi disponibilidad", "Días y horarios en que puedes guiar", Icons.Outlined.Schedule) {
                 navController.navigate(Routes.DISPONIBILIDAD)
             }

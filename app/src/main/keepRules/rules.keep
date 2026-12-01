@@ -1,12 +1,23 @@
-# Add project specific R8 rules here.
-# AGP will combine all keep rule files in src/main/keepRules to pass to R8
-#
-# For more details, see
-#   https://d.android.com/r/tools/r8/keep-rules
+# Reglas de R8 para el APK release (minify activado en app/build.gradle.kts).
+# AGP junta todos los archivos de src/main/keepRules y se los pasa a R8.
+# Retrofit, OkHttp, Gson, Room y DataStore traen sus propias reglas dentro de sus librerías;
+# aquí van solo las que dependen del código de la app.
+# Más información: https://d.android.com/r/tools/r8/keep-rules
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Retrofit lee las anotaciones (@GET, @Body...) y los tipos genéricos (List<RecintoApiDto>) por reflexión
+-keepattributes Signature, InnerClasses, EnclosingMethod, *Annotation*
+
+# DTOs de la red: Gson los llena por reflexión usando el nombre de cada campo,
+# que debe coincidir con el JSON del backend. Si R8 los renombra, llegarían vacíos.
+-keep class com.example.redpatrimonial.network.dto.** { *; }
+
+# Modelos de Room: los enums (Rol, EstadoApertura, EstadoSolicitud, TipoRuta) se guardan por nombre
+# y se comparan con textos del backend ("PENDIENTE", "ABIERTO"...), así que sus nombres no pueden cambiar.
+-keep class com.example.redpatrimonial.model.** { *; }
+-keepclassmembers enum com.example.redpatrimonial.model.** { *; }
+
+# ML Kit (lector de QR): sus "Registrar" se crean por reflexión a partir de los nombres del manifest,
+# con el constructor sin parámetros. Sin esta regla R8 lo elimina y el escaneo falla en release
+# ("Could not instantiate com.google.mlkit...Registrar").
+-keep class * implements com.google.firebase.components.ComponentRegistrar { <init>(); }
+-keep class com.google.mlkit.**.*Registrar { <init>(); }

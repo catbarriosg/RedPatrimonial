@@ -18,6 +18,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.redpatrimonial.model.EstadoApertura
 import com.example.redpatrimonial.navigation.Routes
+import com.example.redpatrimonial.ui.components.AvisoSinConexion
 import com.example.redpatrimonial.ui.components.Encabezado
 import com.example.redpatrimonial.ui.components.MensajeVacio
 import com.example.redpatrimonial.ui.components.TarjetaRecinto
@@ -43,6 +44,11 @@ fun BuscadorScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         Encabezado(titulo = "Búsqueda y filtros")
+
+        AvisoSinConexion(
+            visible = buscadorViewModel.avisoSinConexion,
+            onReintentar = { buscadorViewModel.refrescar(forzar = true) }
+        )
 
         LazyColumn(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
