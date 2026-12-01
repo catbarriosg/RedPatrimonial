@@ -46,3 +46,22 @@ data class EventoApiDto(
     val visibilidad: String?,
     val fechaPublicacion: String?
 )
+
+// GET /api/recintos/{id}/aperturas (público) y respuesta de POST. Fecha "AAAA-MM-DD", horas "HH:MM:SS"
+data class AperturaLecturaDto(
+    val id: Long?,
+    val idRecinto: Long?,
+    val fecha: String?,
+    val horaInicio: String?,
+    val horaFin: String?,
+    val motivo: String?
+)
+
+// GET /api/recintos/{id}/multimedia (público). tipo: IMAGEN, VIDEO o AUDIO
+data class MultimediaApiDto(
+    val id: Long?,
+    val tipo: String?,
+    val url: String?,
+    val descripcion: String?,
+    val orden: Int?
+)

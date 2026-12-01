@@ -8,6 +8,7 @@ import java.util.Set;
 /**
  * Reglas de acceso de ms-recintos.
  * - Catálogo público (GET): lo usan los visitantes sin iniciar sesión, y ms-rutas para pedir coordenadas.
+ *   Incluye horarios, multimedia y aperturas especiales (CU-03 y CU-04).
  * - Lecturas internas (historial, moderación, recintos de un encargado, todos los eventos): cualquier usuario con token.
  * - Escrituras: ENCARGADO o ADMIN; crear/borrar recintos, catálogos y moderar eventos: solo ADMIN.
  */
@@ -24,6 +25,7 @@ public final class ReglasAcceso {
             "/api/recintos/{id:\\d+}",
             "/api/recintos/{id:\\d+}/horarios",
             "/api/recintos/{id:\\d+}/multimedia",
+            "/api/recintos/{id:\\d+}/aperturas",
             "/api/eventos",
             "/api/eventos/cercanos",
             "/api/eventos/{id:\\d+}",

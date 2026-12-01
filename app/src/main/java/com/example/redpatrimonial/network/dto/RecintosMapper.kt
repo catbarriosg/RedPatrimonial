@@ -1,5 +1,6 @@
 package com.example.redpatrimonial.network.dto
 
+import com.example.redpatrimonial.model.AperturaEspecial
 import com.example.redpatrimonial.model.EstadoApertura
 import com.example.redpatrimonial.model.Evento
 import com.example.redpatrimonial.model.Recinto
@@ -90,6 +91,16 @@ fun EventoApiDto.aEntidad(): Evento {
         fechaPublicacion = fechaPublicacion?.let { aMilisegundos(it) } ?: System.currentTimeMillis()
     )
 }
+
+/** Apertura especial del backend -> entidad Room. Horas "10:00:00" -> "10:00". */
+fun AperturaLecturaDto.aEntidad(idRecintoPorDefecto: Int): AperturaEspecial = AperturaEspecial(
+    id = requireNotNull(id) { "Apertura sin id" }.toInt(),
+    idRecinto = idRecinto?.toInt() ?: idRecintoPorDefecto,
+    fecha = fecha.orEmpty(),
+    horaInicio = hora(horaInicio),
+    horaFin = hora(horaFin),
+    motivo = motivo.orEmpty()
+)
 
 private fun aMilisegundos(fecha: String): Long? = runCatching {
     LocalDateTime.parse(fecha).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()

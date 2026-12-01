@@ -184,4 +184,7 @@ dependencies {
 
     // Guarda el token y los datos de la sesión entre aperturas de la app
     implementation(libs.androidx.datastore.preferences)
+
+    // Carga de imágenes desde URL para la galería del recinto (CU-03)
+    implementation(libs.coil.compose)
 }

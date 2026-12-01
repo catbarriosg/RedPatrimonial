@@ -36,10 +36,14 @@ public class DataLoader implements CommandLineRunner {
     @Autowired
     private EventoRepository eventoRepository;
 
+    @Autowired
+    private GaleriaInicial galeriaInicial;
+
     @Override
     public void run(String... args) {
         if (recintoRepository.count() > 0) {
             log.info("[DataLoader] La base ya tiene datos, no se carga el catálogo");
+            galeriaInicial.cargarSiFalta();
             return;
         }
 
@@ -89,6 +93,7 @@ public class DataLoader implements CommandLineRunner {
         crearEvento(merced, "Ciclo de música sacra", TipoEvento.CONCIERTO, LocalDateTime.of(2026, 12, 3, 19, 0));
 
         log.info("[DataLoader] Catálogo sintético cargado: {} recintos, {} eventos", recintoRepository.count(), eventoRepository.count());
+        galeriaInicial.cargarSiFalta();
     }
 
     private Recinto crear(String nombre, String tipo, String comuna, String direccion, double lat, double lng,

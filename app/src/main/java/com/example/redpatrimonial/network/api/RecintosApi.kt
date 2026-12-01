@@ -1,6 +1,8 @@
 package com.example.redpatrimonial.network.api
 
 import com.example.redpatrimonial.network.dto.AperturaApiDto
+import com.example.redpatrimonial.network.dto.AperturaLecturaDto
+import com.example.redpatrimonial.network.dto.MultimediaApiDto
 import com.example.redpatrimonial.network.dto.CambioEstadoApiDto
 import com.example.redpatrimonial.network.dto.CatalogoApiDto
 import com.example.redpatrimonial.network.dto.EventoApiDto
@@ -43,6 +45,14 @@ interface RecintosApi {
     @GET("api/tipos-recinto")
     suspend fun listarTiposRecinto(): List<CatalogoApiDto>
 
+    // Aperturas especiales de un recinto (CU-04)
+    @GET("api/recintos/{id}/aperturas")
+    suspend fun listarAperturas(@Path("id") idRecinto: Long): List<AperturaLecturaDto>
+
+    // Galería multimedia de un recinto (CU-03)
+    @GET("api/recintos/{id}/multimedia")
+    suspend fun listarMultimedia(@Path("id") idRecinto: Long): List<MultimediaApiDto>
+
     // ---- Con token ----
 
     // Visibles y ocultos (moderación del admin)
@@ -68,7 +78,7 @@ interface RecintosApi {
     suspend fun cambiarEstado(@Path("id") idRecinto: Long, @Body cambio: CambioEstadoApiDto): RecintoApiDto
 
     @POST("api/recintos/{id}/aperturas")
-    suspend fun programarApertura(@Path("id") idRecinto: Long, @Body apertura: AperturaApiDto): AperturaApiDto
+    suspend fun programarApertura(@Path("id") idRecinto: Long, @Body apertura: AperturaApiDto): AperturaLecturaDto
 
     @POST("api/eventos")
     suspend fun publicarEvento(@Body evento: EventoEscrituraDto): EventoApiDto

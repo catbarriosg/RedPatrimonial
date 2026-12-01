@@ -133,6 +133,8 @@ class EncargadoViewModel(application: Application) : AndroidViewModel(applicatio
      * Empieza a observar el historial de estados y las aperturas especiales del recinto.
      */
     private fun cargarListas(idRecinto: Int) {
+        // Trae las aperturas del servidor (también las programadas desde otro teléfono)
+        viewModelScope.launch { recintoRepository.refrescarAperturas(idRecinto) }
         viewModelScope.launch {
             recintoRepository.listarHistorial(idRecinto).collect { historial = it }
         }

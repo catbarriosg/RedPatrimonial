@@ -22,7 +22,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import coil.compose.SubcomposeAsyncImage
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -128,10 +130,41 @@ fun DetalleRecintoScreen(
             TituloSeccion("Reseña histórica")
             Text(recinto.resenaHistorica, style = MaterialTheme.typography.bodyMedium)
 
-            TituloSeccion("Galería de detalles")
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(listOf("Fachada", "Interior", "Altar", "Detalle")) { foto ->
-                    ImagenPlaceholder(texto = foto, icono = Icons.Outlined.Photo, modifier = Modifier.size(110.dp, 90.dp))
+            TituloSeccion("Galería")
+            val galeria = detalleViewModel.multimedia
+            if (galeria.isNotEmpty()) {
+                // Fotos del servidor (ms-recintos /multimedia). Coil las descarga y guarda en caché;
+                // mientras cargan o si fallan se ve el recuadro de referencia
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(galeria) { foto ->
+                        Column(modifier = Modifier.width(220.dp)) {
+                            SubcomposeAsyncImage(
+                                model = foto.url,
+                                contentDescription = foto.descripcion,
+                                contentScale = ContentScale.Crop,
+                                loading = { ImagenPlaceholder(texto = "Cargando…", icono = Icons.Outlined.Photo) },
+                                error = { ImagenPlaceholder(texto = "Sin imagen", icono = Icons.Outlined.Photo) },
+                                modifier = Modifier
+                                    .size(220.dp, 150.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                            )
+                            // Autor y licencia: los exige la licencia Creative Commons de cada foto
+                            Text(
+                                foto.descripcion.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextoSecundario,
+                                maxLines = 2,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                        }
+                    }
+                }
+            } else {
+                // Sin conexión o recinto sin fotos: recuadros de referencia
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(listOf("Fachada", "Interior", "Altar", "Detalle")) { foto ->
+                        ImagenPlaceholder(texto = foto, icono = Icons.Outlined.Photo, modifier = Modifier.size(110.dp, 90.dp))
+                    }
                 }
             }
 

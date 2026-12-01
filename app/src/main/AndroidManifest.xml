@@ -10,6 +10,8 @@
 
     <!-- Conexión con los microservicios del backend -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Avisos de novedades de recintos favoritos (CU-07), Android 13 o superior -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="true"

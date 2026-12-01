@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.redpatrimonial.model.Recinto
+import com.example.redpatrimonial.repository.EventoRepository
 import com.example.redpatrimonial.repository.RecintoRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -20,6 +21,7 @@ import kotlinx.coroutines.launch
 class MapaViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = RecintoRepository.crear(application)
+    private val eventoRepository = EventoRepository.crear(application)
 
     // true si no se pudo actualizar desde el servidor: la pantalla sigue con los datos guardados en Room
     var avisoSinConexion by mutableStateOf(false)
@@ -36,6 +38,9 @@ class MapaViewModel(application: Application) : AndroidViewModel(application) {
     fun refrescar(forzar: Boolean = false) {
         viewModelScope.launch {
             avisoSinConexion = repository.refrescar(forzar).isFailure
+            // CU-07: al sincronizar también se revisan novedades (eventos y aperturas) de los favoritos
+            eventoRepository.refrescar()
+            repository.refrescarAperturasDeFavoritos()
         }
     }
 

@@ -52,6 +52,8 @@ class SeguridadRecintosTest {
     @Test
     void reglasDeRoles() {
         assertTrue(ReglasAcceso.esPublica("GET", "/api/recintos/5"));
+        assertTrue(ReglasAcceso.esPublica("GET", "/api/recintos/5/aperturas"));
+        assertFalse(ReglasAcceso.esPublica("POST", "/api/recintos/5/aperturas"));
         assertFalse(ReglasAcceso.esPublica("GET", "/api/recintos/encargado/2"));
         assertFalse(ReglasAcceso.esPublica("PATCH", "/api/recintos/5/estado"));
         assertTrue(ReglasAcceso.rolesPermitidos("PATCH", "/api/recintos/5/estado").contains("ENCARGADO"));

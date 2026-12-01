@@ -114,6 +114,9 @@ Al crear o editar una ruta, `ms-rutas` le pide a `ms-recintos` las coordenadas d
 - Android solo permite HTTP sin cifrar hacia esos hosts (`network_security_config` generado por Gradle).
 - La sesión queda guardada al cerrar la app. Si el backend responde 401, la app cierra la sesión y vuelve al login.
 - Las visitas por QR y los favoritos quedan solo en el teléfono.
+- **Galería (CU-03):** la ficha muestra las fotos de `GET /api/recintos/{id}/multimedia`. Son fotos reales de Wikimedia Commons (CC BY-SA), cargadas por `GaleriaInicial` en ms-recintos, con autor y licencia bajo cada imagen. Sin conexión se ven recuadros de referencia.
+- **Aperturas especiales (CU-04):** son públicas (`GET /api/recintos/{id}/aperturas`), así que el visitante ve las que programó el encargado desde su teléfono.
+- **Notificaciones de novedades (CU-07, simulado):** no hay servicio push. Al sincronizar, si un recinto en favoritos tiene un evento o una apertura especial nueva, la app muestra una notificación local. Requiere el permiso de notificaciones, que se pide al abrir la app en Android 13 o superior.
 
 ### APK firmado (release)
 

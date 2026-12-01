@@ -85,6 +85,10 @@ interface EventoDao {
     @Query("DELETE FROM eventos")
     suspend fun eventoBorrarTodos()
 
+    /** Ids de los eventos ya guardados: al sincronizar, los que no estén aquí son nuevos (CU-07). */
+    @Query("SELECT id FROM eventos")
+    suspend fun eventoIds(): List<Int>
+
     /**
      * Reemplaza la caché de eventos por la lista que llegó del backend, en una sola transacción.
      */

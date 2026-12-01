@@ -13,6 +13,7 @@ import com.example.redpatrimonial.network.dto.EventoEscrituraDto
 import com.example.redpatrimonial.network.dto.ModeracionApiDto
 import com.example.redpatrimonial.network.dto.aEntidad
 import com.example.redpatrimonial.network.dto.tipoEventoHaciaApi
+import com.example.redpatrimonial.util.AvisosNovedades
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -25,7 +26,9 @@ class EventoRepository(
     private val eventoDao: EventoDao,
     private val api: RecintosApi,
     // Id del usuario con sesión (con token) o null
-    private val idUsuarioActual: () -> Int?
+    private val idUsuarioActual: () -> Int?,
+    // CU-07: recibe los eventos nuevos encontrados al sincronizar (AvisosNovedades decide si notificar)
+    private val avisarNuevos: suspend (List<Evento>) -> Unit = {}
 ) {
     /**
      * Eventos visibles para el público.
@@ -48,9 +51,16 @@ class EventoRepository(
         }
         runCatching {
             val remotos = if (incluirOcultos) api.listarTodosLosEventos() else api.listarEventos()
-            eventoDao.eventoReemplazarTodos(remotos.filter { it.id != null && it.recinto?.id != null }.map { it.aEntidad() })
+            val eventos = remotos.filter { it.id != null && it.recinto?.id != null }.map { it.aEntidad() }
+            // CU-07: los eventos que no estaban en la caché son novedades
+            val conocidos = eventoDao.eventoIds().toSet()
+            eventoDao.eventoReemplazarTodos(eventos)
             ultimoRefresco = System.currentTimeMillis()
             ultimoConOcultos = incluirOcultos
+            val nuevos = eventos.filter { it.id !in conocidos }
+            if (conocidos.isNotEmpty() && nuevos.isNotEmpty()) {
+                runCatching { avisarNuevos(nuevos) }
+            }
         }
     }
 
@@ -124,7 +134,8 @@ class EventoRepository(
         fun crear(context: Context): EventoRepository = EventoRepository(
             DatabaseProvider.obtenerBaseDatos(context).eventoDao(),
             ApiClient.obtener(context).recintos.create(RecintosApi::class.java),
-            TokenStore.obtener(context)::idUsuario
+            TokenStore.obtener(context)::idUsuario,
+            AvisosNovedades(context)::eventosNuevos
         )
     }
 }

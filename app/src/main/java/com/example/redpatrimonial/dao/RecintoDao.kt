@@ -2,6 +2,7 @@ package com.example.redpatrimonial.dao
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
@@ -90,6 +91,28 @@ interface RecintoDao {
      */
     @Query("SELECT * FROM aperturas_especiales WHERE idRecinto = :idRecinto ORDER BY fecha")
     fun aperturaListar(idRecinto: Int): Flow<List<AperturaEspecial>>
+
+    // ---- Caché del servidor (CU-04): las aperturas usan el id de ms-recintos ----
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun aperturaGuardarTodas(aperturas: List<AperturaEspecial>)
+
+    @Query("DELETE FROM aperturas_especiales WHERE idRecinto = :idRecinto")
+    suspend fun aperturaBorrarDeRecinto(idRecinto: Int)
+
+    /** Ids de las aperturas ya guardadas de un recinto: al sincronizar, las demás son nuevas (CU-07). */
+    @Query("SELECT id FROM aperturas_especiales WHERE idRecinto = :idRecinto")
+    suspend fun aperturaIds(idRecinto: Int): List<Int>
+
+    /**
+     * Reemplaza las aperturas de un recinto por las que entregó el servidor, en una transacción.
+     * Así un visitante ve las aperturas que programó el encargado desde otro teléfono.
+     */
+    @Transaction
+    suspend fun aperturaSincronizarRecinto(idRecinto: Int, aperturas: List<AperturaEspecial>) {
+        aperturaBorrarDeRecinto(idRecinto)
+        aperturaGuardarTodas(aperturas)
+    }
 
     /**
      * Lista completa de recintos (incluye inactivos), para conservar horarios al refrescar desde la API.

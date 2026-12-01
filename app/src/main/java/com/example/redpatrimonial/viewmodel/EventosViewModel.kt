@@ -44,6 +44,8 @@ class EventosViewModel(application: Application) : AndroidViewModel(application)
             val recintos = recintoRepository.refrescar(forzar)
             val eventos = repository.refrescar(forzar = forzar)
             avisoSinConexion = recintos.isFailure || eventos.isFailure
+            // CU-07: avisa si un recinto favorito programó una apertura especial
+            recintoRepository.refrescarAperturasDeFavoritos()
         }
     }
 

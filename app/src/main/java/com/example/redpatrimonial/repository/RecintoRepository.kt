@@ -13,10 +13,12 @@ import com.example.redpatrimonial.network.TokenStore
 import com.example.redpatrimonial.network.api.RecintosApi
 import com.example.redpatrimonial.network.dto.AperturaApiDto
 import com.example.redpatrimonial.network.dto.CambioEstadoApiDto
+import com.example.redpatrimonial.network.dto.MultimediaApiDto
 import com.example.redpatrimonial.network.dto.NuevaComunaDto
 import com.example.redpatrimonial.network.dto.RecintoEscrituraDto
 import com.example.redpatrimonial.network.dto.aEntidad
 import com.example.redpatrimonial.network.dto.horariosHaciaApi
+import com.example.redpatrimonial.util.AvisosNovedades
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -34,7 +36,10 @@ class RecintoRepository(
     private val recintoDao: RecintoDao,
     private val api: RecintosApi,
     // Id del usuario con sesión (con token) o null; se pasa como función para leer siempre el valor actual
-    private val idUsuarioActual: () -> Int?
+    private val idUsuarioActual: () -> Int?,
+    // CU-07: recintos en favoritos y aviso de aperturas especiales nuevas (AvisosNovedades)
+    private val idsFavoritos: suspend () -> List<Int> = { emptyList() },
+    private val avisarAperturas: suspend (Int, List<AperturaEspecial>) -> Unit = { _, _ -> }
 ) {
     /**
      * Recintos activos (Flow que se actualiza solo).
@@ -177,11 +182,45 @@ class RecintoRepository(
      */
     suspend fun programarApertura(apertura: AperturaEspecial): Result<Unit> = runCatching {
         val idUsuario = idConSesion()
-        api.programarApertura(
+        val creada = api.programarApertura(
             apertura.idRecinto.toLong(),
             AperturaApiDto(apertura.fecha, apertura.horaInicio, apertura.horaFin, apertura.motivo, idUsuario)
         )
-        recintoDao.aperturaAlmacenar(apertura)
+        // Se guarda con el id del servidor, para que la próxima sincronización no la duplique
+        recintoDao.aperturaGuardarTodas(listOf(creada.aEntidad(apertura.idRecinto)))
+    }
+
+    /**
+     * CU-04: descarga las aperturas especiales de un recinto (endpoint público) y reemplaza las guardadas.
+     * Así el visitante ve las que programó el encargado desde su propio teléfono.
+     */
+    suspend fun refrescarAperturas(idRecinto: Int): Result<Unit> = runCatching {
+        val aperturas = api.listarAperturas(idRecinto.toLong())
+            .filter { it.id != null }
+            .map { it.aEntidad(idRecinto) }
+        // CU-07: las aperturas que no estaban guardadas son novedades
+        val conocidas = recintoDao.aperturaIds(idRecinto).toSet()
+        recintoDao.aperturaSincronizarRecinto(idRecinto, aperturas)
+        val nuevas = aperturas.filter { it.id !in conocidas }
+        if (nuevas.isNotEmpty()) {
+            runCatching { avisarAperturas(idRecinto, nuevas) }
+        }
+    }
+
+    /**
+     * CU-07: revisa las aperturas especiales de los recintos en favoritos, para avisar si abren
+     * de forma especial. Se llama junto con la sincronización general (mapa y eventos).
+     */
+    suspend fun refrescarAperturasDeFavoritos() {
+        idsFavoritos().forEach { refrescarAperturas(it) }
+    }
+
+    /**
+     * CU-03: galería multimedia del recinto, leída directo del servidor (no se guarda en Room).
+     * Sin conexión devuelve Result.failure y la ficha muestra imágenes de referencia.
+     */
+    suspend fun listarMultimedia(idRecinto: Int): Result<List<MultimediaApiDto>> = runCatching {
+        api.listarMultimedia(idRecinto.toLong()).filter { !it.url.isNullOrBlank() }.sortedBy { it.orden ?: Int.MAX_VALUE }
     }
 
     /**
@@ -200,11 +239,16 @@ class RecintoRepository(
         @Volatile
         private var ultimoRefresco = 0L
 
-        /** Arma el repositorio con el DAO de Room, la API de ms-recintos y la sesión actual. */
-        fun crear(context: Context): RecintoRepository = RecintoRepository(
-            DatabaseProvider.obtenerBaseDatos(context).recintoDao(),
-            ApiClient.obtener(context).recintos.create(RecintosApi::class.java),
-            TokenStore.obtener(context)::idUsuario
-        )
+        /** Arma el repositorio con el DAO de Room, la API de ms-recintos, la sesión actual y los avisos (CU-07). */
+        fun crear(context: Context): RecintoRepository {
+            val baseDatos = DatabaseProvider.obtenerBaseDatos(context)
+            return RecintoRepository(
+                baseDatos.recintoDao(),
+                ApiClient.obtener(context).recintos.create(RecintosApi::class.java),
+                TokenStore.obtener(context)::idUsuario,
+                baseDatos.favoritoDao()::favoritoIdsRecintos,
+                AvisosNovedades(context)::aperturasNuevas
+            )
+        }
     }
 }
